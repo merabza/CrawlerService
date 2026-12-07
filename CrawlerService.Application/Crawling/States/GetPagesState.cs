@@ -3,6 +3,7 @@ using CrawlerService.Application.Crawling.Models;
 using CrawlerService.Application.Repositories;
 using CrawlerServiceRoot.Domain.BatchParts;
 using CrawlerServiceRoot.Domain.UrlModels;
+using CrawlerServiceShared.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace CrawlerService.Application.Crawling.States;
@@ -10,12 +11,14 @@ namespace CrawlerService.Application.Crawling.States;
 public sealed class GetPagesState // : State
 {
     private readonly BatchPart _batchPart;
+    private readonly ECrawlMode _crawlMode;
     private readonly ILogger _logger;
     private readonly CrawlerParameters _par;
     private readonly ICrawlerRepository _repository;
 
     // ReSharper disable once ConvertToPrimaryConstructor
-    public GetPagesState(ILogger logger, ICrawlerRepository repository, CrawlerParameters par, BatchPart batchPart)
+    public GetPagesState(ILogger logger, ICrawlerRepository repository, CrawlerParameters par, BatchPart batchPart,
+        ECrawlMode crawlMode)
         //:
         //base(logger, "Get Pages")
     {
@@ -23,6 +26,7 @@ public sealed class GetPagesState // : State
         _repository = repository;
         _par = par;
         _batchPart = batchPart;
+        _crawlMode = crawlMode;
     }
 
     //public bool UrlsLoaded { get; private set; }
@@ -43,7 +47,9 @@ public sealed class GetPagesState // : State
     public List<UrlModel> GetPages()
     {
         _logger.LogInformation("Loading Urls");
-        List<UrlModel> urls = _repository.GetOnePortionUrls(_batchPart.BpId, _par.LoadPagesMaxCount);
+        List<UrlModel> urls = _crawlMode == ECrawlMode.CountWords
+            ? _repository.GetOnePortionUrlsByWordsRating(_batchPart.BpId, _par.LoadPagesMaxCount)
+            : _repository.GetOnePortionUrls(_batchPart.BpId, _par.LoadPagesMaxCount);
         int urlsCount = urls.Count;
         if (_logger.IsEnabled(LogLevel.Information))
         {

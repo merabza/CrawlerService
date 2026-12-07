@@ -20,11 +20,11 @@ using CrawlerServiceRoot.Domain.BatchParts;
 using CrawlerServiceRoot.Domain.ContentsAnalysis;
 using CrawlerServiceRoot.Domain.ExtensionModels;
 using CrawlerServiceRoot.Domain.HostModels;
+using CrawlerServiceRoot.Domain.PseudoFolders;
 using CrawlerServiceRoot.Domain.SchemeModels;
 using CrawlerServiceRoot.Domain.Terms;
 using CrawlerServiceRoot.Domain.TermsByUrls;
 using CrawlerServiceRoot.Domain.TermTypes;
-using CrawlerServiceRoot.Domain.UrlGraphNodes;
 using CrawlerServiceRoot.Domain.UrlModels;
 using CrawlerServiceShared.Contracts;
 using Microsoft.Extensions.Logging;
@@ -40,6 +40,7 @@ public sealed class BatchPartRunner
 
     //private readonly ConsoleFormatter _consoleFormatter = new();
     private readonly ICrawlerRepository _crawlerRepository;
+    private readonly ECrawlMode _crawlMode;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger _logger;
     private readonly CrawlerParameters _par;
@@ -49,9 +50,17 @@ public sealed class BatchPartRunner
 
     private ProcData _procData = new();
 
+    //robots.txt-ები, რომლებიც სიტყვების დათვლის რეჟიმში გვერდის მოქაჩვამდე, რიგს გარეშე დამუშავდა.
+    //მიმდინარე პორციაში მეორედ აღარ უნდა დამუშავდეს
+    private readonly HashSet<int> _robotsTxtUrlIdsProcessedOutOfTurn = [];
+
+    //გვერდის ანალიზისას ნაპოვნი ბმულების გრაფის კვანძები აქ გროვდება (დუბლიკატების გარეშე)
+    //და გვერდის ანალიზის ბოლოს გადაეცემა რეპოზიტორიას
+    private readonly UrlGraphDeDuplicator _urlGraphDeDuplicator;
+
     // ReSharper disable once ConvertToPrimaryConstructor
     public BatchPartRunner(ILogger logger, IHttpClientFactory httpClientFactory, ICrawlerRepository crawlerRepository,
-        CrawlerParameters par, ParseOnePageParameters parseOnePageParameters, BatchPart batchPart,
+        CrawlerParameters par, ParseOnePageParameters parseOnePageParameters, BatchPart batchPart, ECrawlMode crawlMode,
         ICrawlProgressReporter? progressReporter = null)
     {
         _logger = logger;
@@ -59,8 +68,10 @@ public sealed class BatchPartRunner
         _par = par;
         _parseOnePageParameters = parseOnePageParameters;
         _batchPart = batchPart;
+        _crawlMode = crawlMode;
         _crawlerRepository = crawlerRepository;
         _progressReporter = progressReporter;
+        _urlGraphDeDuplicator = new UrlGraphDeDuplicator(crawlerRepository);
     }
 
     public void InitBachPart(List<string> startPoints, Batch batch)
@@ -103,6 +114,7 @@ public sealed class BatchPartRunner
             }
 
             _procData = new ProcData();
+            _robotsTxtUrlIdsProcessedOutOfTurn.Clear();
 
             if (_progressReporter is not null)
             {
@@ -133,7 +145,11 @@ public sealed class BatchPartRunner
                     return;
                 }
 
-                await ProcessPage(_crawlerRepository, urlModel, _batchPart, token);
+                if (!_robotsTxtUrlIdsProcessedOutOfTurn.Contains(urlModel.UrlId))
+                {
+                    await ProcessPage(_crawlerRepository, urlModel, _batchPart, token);
+                }
+
                 analyzedCount++;
 
                 if (_progressReporter is not null)
@@ -161,7 +177,15 @@ public sealed class BatchPartRunner
                 //_consoleFormatter.UseCurrentLine();
             }
 
+            //თუ რომელიმე გვერდის ანალიზი შეცდომით შეწყდა, მისი გრაფის კვანძები დედუპლიკატორში დარჩა. ისინი პორციასთან
+            //ერთად უნდა შეინახოს, თორემ კონტექსტის გასუფთავების შემდეგ მოწყვეტილ ბმულებზე მიუთითებდნენ
+            _urlGraphDeDuplicator.CopyToRepository();
             SaveChangesAndReduceCache(_crawlerRepository);
+
+            //პორციის ყველა ცვლილება შენახულია: კონტექსტი პორციის ობიექტებს (ბმულები, ანალიზის ჩანაწერები,
+            //ტერმინები, გრაფის კვანძები...) წყდება, რომ მეხსიერებაში არ დაგროვდნენ. შემდეგი პორცია საჭირო ობიექტებს
+            //ბაზიდან თავიდან ჩატვირთავს (ProcData-ც ციკლის დასაწყისში თავიდან იქმნება)
+            _crawlerRepository.ClearChangeTracker();
         }
     }
 
@@ -171,7 +195,7 @@ public sealed class BatchPartRunner
 
         CountStatistics(crawlerRepository);
 
-        var getPagesState = new GetPagesState(_logger, crawlerRepository, _par, batchPart);
+        var getPagesState = new GetPagesState(_logger, crawlerRepository, _par, batchPart, _crawlMode);
         List<UrlModel> urlsLoaded = getPagesState.GetPages();
         StShared.ConsoleWriteInformationLine(_logger, false,
             $"Loading Urls Finished. Urls count in queue is {urlsLoaded.Count}");
@@ -198,12 +222,31 @@ public sealed class BatchPartRunner
             // ReSharper disable once using
             HttpClient client = _httpClientFactory.CreateClient(CrawlerClient);
             // ReSharper disable once using
-            using HttpResponseMessage response = await client.GetAsync(uri, token);
+            using HttpResponseMessage response =
+                await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, token);
 
             //response.Headers.
 
             if (response.IsSuccessStatusCode)
             {
+                //სიტყვების დათვლის რეჟიმში ქრაულერი ნებისმიერ საიტზე გადადის, ამიტომ არატექსტური შიგთავსი
+                //(სურათები, ვიდეო, არქივები...) არ იქაჩება და გვერდი 415 სტატუსით აღინიშნება
+                string? mediaType = response.Content.Headers.ContentType?.MediaType;
+                if (_crawlMode == ECrawlMode.CountWords && contentType == EContentType.Http &&
+                    !IsTextMediaType(mediaType))
+                {
+                    if (_logger.IsEnabled(LogLevel.Information))
+                    {
+                        _logger.LogInformation("Skipped non-text content {MediaType} of {Uri}", mediaType, uri);
+                    }
+
+                    return new GetOnePageContentResult
+                    {
+                        StatusCode = HttpStatusCode.UnsupportedMediaType,
+                        LastModified = GetPageLastModified(response)
+                    };
+                }
+
                 string? text;
                 if (contentType == EContentType.SiteMapGzFile)
                 {
@@ -248,6 +291,14 @@ public sealed class BatchPartRunner
         }
 
         return new GetOnePageContentResult { StatusCode = HttpStatusCode.BadRequest };
+    }
+
+    private static bool IsTextMediaType(string? mediaType)
+    {
+        //თუ სერვერმა ტიპი არ მიუთითა, შიგთავსი ტექსტად ითვლება
+        return mediaType is null || mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase) ||
+               mediaType.Contains("html", StringComparison.OrdinalIgnoreCase) ||
+               mediaType.Contains("xml", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? GetPageLocation(HttpResponseMessage response)
@@ -295,9 +346,7 @@ public sealed class BatchPartRunner
             TrySaveUrl(crawlerRepository, robotsSitemap.Url.ToString(), fromUrlPageId, batchPartId, true);
         }
 
-        var urlGraphDeDuplicator = new UrlGraphDeDuplicator(crawlerRepository);
-
-        urlGraphDeDuplicator.CopyToRepository();
+        _urlGraphDeDuplicator.CopyToRepository();
 
         SaveChangesAndReduceCache(crawlerRepository);
     }
@@ -334,20 +383,31 @@ public sealed class BatchPartRunner
             TrySaveUrl(crawlerRepository, childUri, url.UrlId, batchPart.BpId);
         }
 
-        int position = 0;
-
-        //_consoleFormatter.WriteInSameLine("Save Terms", uri.ToString());
-        foreach (UriTerm uriTerm in parseOnePageState.UriTerms)
+        //ტექსტი (ტერმინები) მხოლოდ ტექსტების მოქაჩვის რეჟიმში ინახება
+        if (_crawlMode == ECrawlMode.CollectTexts)
         {
-            TrySaveTerm(crawlerRepository, uriTerm.TermType, uriTerm.Context, url.UrlId, batchPart.BpId, position++);
+            int position = 0;
+
+            //_consoleFormatter.WriteInSameLine("Save Terms", uri.ToString());
+            foreach (UriTerm uriTerm in parseOnePageState.UriTerms)
+            {
+                TrySaveTerm(crawlerRepository, uriTerm.TermType, uriTerm.Context, url.UrlId, batchPart.BpId,
+                    position++);
+            }
+
+            //_consoleFormatter.WriteInSameLine("Clear Tail", uri.ToString());
+            ClearTermsTail(crawlerRepository, batchPart.BpId, url.UrlId, position);
         }
 
-        //_consoleFormatter.WriteInSameLine("Clear Tail", uri.ToString());
-        ClearTermsTail(crawlerRepository, batchPart.BpId, url.UrlId, position);
+        //გვერდის ქართული სიტყვების (ანბანის ასოების შემცველი სიტყვების) რაოდენობა ორივე რეჟიმში ინახება,
+        //თუ შიგთავსი html დოკუმენტად გაანალიზდა
+        if (parseOnePageState.IsHtmlDocumentParsed)
+        {
+            SaveWordsCount(crawlerRepository, url,
+                parseOnePageState.UriTerms.Count(uriTerm => uriTerm.TermType == ETermType.Word));
+        }
 
-        var urlGraphDeDuplicator = new UrlGraphDeDuplicator(crawlerRepository);
-
-        urlGraphDeDuplicator.CopyToRepository();
+        _urlGraphDeDuplicator.CopyToRepository();
     }
 
     private bool TryParseXml(string xml, out XElement? element)
@@ -448,9 +508,7 @@ public sealed class BatchPartRunner
             }
         }
 
-        var urlGraphDeDuplicator = new UrlGraphDeDuplicator(crawlerRepository);
-
-        urlGraphDeDuplicator.CopyToRepository();
+        _urlGraphDeDuplicator.CopyToRepository();
     }
 
     private void AnalyzeAsSiteMapText(ICrawlerRepository crawlerRepository, string content, int fromUrlPageId,
@@ -465,9 +523,7 @@ public sealed class BatchPartRunner
             TrySaveUrl(crawlerRepository, line, fromUrlPageId, batchPartId);
         }
 
-        var urlGraphDeDuplicator = new UrlGraphDeDuplicator(crawlerRepository);
-
-        urlGraphDeDuplicator.CopyToRepository();
+        _urlGraphDeDuplicator.CopyToRepository();
     }
 
     private void TrySaveTerm(ICrawlerRepository crawlerRepository, ETermType termType, string? termContext,
@@ -534,6 +590,76 @@ public sealed class BatchPartRunner
         crawlerRepository.ClearTermsTail(batchPartId, urlId, position);
     }
 
+    //გვერდზე დათვლილი სიტყვები ინახება ბმულზე და ემატება იმ ფსევდოფოლდერების რეიტინგს, რომლებშიც ბმული დევს
+    //(საიტის ძირის ჩათვლით). უკვე დათვლილი გვერდის ხელახალი ანალიზისას მხოლოდ სხვაობა ემატება
+    private void SaveWordsCount(ICrawlerRepository crawlerRepository, UrlModel url, int wordsCount)
+    {
+        List<PseudoFolder> pseudoFolders = GetUrlPseudoFolders(crawlerRepository, url);
+
+        long wordsDelta = wordsCount - (url.WordsCount ?? 0);
+        int pagesDelta = url.WordsCount is null ? 1 : 0;
+        url.WordsCount = wordsCount;
+
+        foreach (PseudoFolder pseudoFolder in pseudoFolders)
+        {
+            pseudoFolder.WordsCount += wordsDelta;
+            pseudoFolder.PagesCount += pagesDelta;
+        }
+    }
+
+    private List<PseudoFolder> GetUrlPseudoFolders(ICrawlerRepository crawlerRepository, UrlModel url)
+    {
+        Uri? uri = UriFactory.GetUri(url.UrlName);
+        if (uri is null)
+        {
+            return [];
+        }
+
+        HostModel hostModel = TrySaveHostName(crawlerRepository, GetHostName(uri));
+        SchemeModel schemeModel = TrySaveScheme(crawlerRepository, GetSchemeName(uri));
+        List<PseudoFolder> pseudoFolders = TrySavePseudoFolders(crawlerRepository, schemeModel, hostModel, url.UrlName);
+
+        //ფსევდოფოლდერების დანერგვამდე შენახულ ბმულს ფოლდერი ანალიზისას ებმება
+        if (url.PseudoFolderId is null && url.PseudoFolderNavigation is null && pseudoFolders.Count > 0)
+        {
+            url.PseudoFolderNavigation = pseudoFolders[^1];
+        }
+
+        return pseudoFolders;
+    }
+
+    //აბრუნებს (და საჭიროების შემთხვევაში ქმნის) იმ ფსევდოფოლდერებს, რომლებშიც ბმული დევს, ძირიდან ყველაზე ღრმამდე.
+    //ფოლდერი მხოლოდ ინახება და არ იქაჩება
+    private List<PseudoFolder> TrySavePseudoFolders(ICrawlerRepository crawlerRepository, SchemeModel scheme,
+        HostModel host, string urlName)
+    {
+        List<PseudoFolder> pseudoFolders = [];
+        PseudoFolder? parentPseudoFolder = null;
+        foreach (string folderPath in PseudoFolderHelper.GetContainingFolderPaths(urlName))
+        {
+            string folderAddress = $"{scheme.SchName}://{host.HostName}{folderPath}";
+            PseudoFolder? pseudoFolder = _procData.GetPseudoFolderByAddress(folderAddress);
+            if (pseudoFolder is null)
+            {
+                int folderHashCode = folderAddress.GetDeterministicHashCode();
+                if (host.HostId != 0 && scheme.SchId != 0)
+                {
+                    pseudoFolder = crawlerRepository.GetPseudoFolder(host.HostId, scheme.SchId, folderHashCode,
+                        folderPath);
+                }
+
+                pseudoFolder ??= crawlerRepository.AddPseudoFolder(folderPath, folderHashCode, host, scheme,
+                    parentPseudoFolder);
+                _procData.AddPseudoFolder(folderAddress, pseudoFolder);
+            }
+
+            pseudoFolders.Add(pseudoFolder);
+            parentPseudoFolder = pseudoFolder;
+        }
+
+        return pseudoFolders;
+    }
+
     private TermType TrySaveTermType(ICrawlerRepository crawlerRepository, ETermType termType)
     {
         string termTypeName = termType.ToString();
@@ -567,13 +693,15 @@ public sealed class BatchPartRunner
                 //დადგინდეს Url შეესაბამება თუ არა robots.txt-ში მოცემულ წესებს
                 bool isAllowed = isRobotsTxt || IsUrlValidByRobotsRules(crawlerRepository, urlData);
 
+                //ბმული ებმება იმ ფსევდოფოლდერს, რომელშიც დევს (ფოლდერები საჭიროებისამებრ იქმნება)
+                List<PseudoFolder> pseudoFolders = TrySavePseudoFolders(crawlerRepository, urlData.Scheme,
+                    urlData.Host, urlData.CheckedUrName);
+
                 //ახალი url-ის დამატება
                 urlData.Url = crawlerRepository.AddUrl(urlData.CheckedUrName, urlData.UrlHashCode, urlData.Host,
-                    urlData.Extension, urlData.Scheme, isSiteMap, isAllowed);
+                    urlData.Extension, urlData.Scheme, isSiteMap, isAllowed, pseudoFolders.LastOrDefault());
 
-                var urlGraphDeDuplicator = new UrlGraphDeDuplicator(crawlerRepository);
-
-                urlGraphDeDuplicator.AddUrlGraph(fromUrlPageId, urlData.Url, batchPartId);
+                _urlGraphDeDuplicator.AddUrlGraph(fromUrlPageId, urlData.Url, batchPartId);
 
                 if (isAllowed && urlData.Url != null)
                 {
@@ -583,20 +711,20 @@ public sealed class BatchPartRunner
             else
             {
                 //url-ი ბაზაში უკვე ყოფილა. გრაფში არის თუ არა, უნდა შემოწმდეს დამატებით
-                if (urlData.Url.UrlId == 0 || fromUrlPageId == 0 || batchPartId == 0)
+                if (fromUrlPageId == 0 || batchPartId == 0)
                 {
                     return urlData.Url;
                 }
 
-                UrlGraphNode? urlGraphNode =
-                    crawlerRepository.GetUrlGraphEntry(fromUrlPageId, urlData.Url.UrlId, batchPartId);
-                if (urlGraphNode is not null)
+                //ჯერ შეუნახავი (ამავე ულუფაში აღმოჩენილი) ბმულისთვის ბაზაში კვანძი ვერ იარსებებს,
+                //ამიტომ ბაზაში მხოლოდ შენახული ბმულისთვის მოწმდება
+                if (urlData.Url.UrlId != 0 &&
+                    crawlerRepository.UrlGraphEntryExists(fromUrlPageId, urlData.Url.UrlId, batchPartId))
                 {
                     return urlData.Url;
                 }
 
-                var urlGraphDeDuplicator = new UrlGraphDeDuplicator(crawlerRepository);
-                urlGraphDeDuplicator.AddUrlGraph(fromUrlPageId, urlData.Url, batchPartId);
+                _urlGraphDeDuplicator.AddUrlGraph(fromUrlPageId, urlData.Url, batchPartId);
             }
 
             return urlData.Url;
@@ -665,6 +793,61 @@ public sealed class BatchPartRunner
         SaveChangesAndReduceCache(crawlerRepository);
     }
 
+    private async Task<bool> IsAllowedByHostRobots(ICrawlerRepository crawlerRepository, UrlModel url, Uri uri,
+        CancellationToken token)
+    {
+        if (uri.LocalPath == "/robots.txt")
+        {
+            return true;
+        }
+
+        if (!_procData.IsHostCachedInRobotsDictionary(url.HostId))
+        {
+            //ჯერ ბაზაში მოიძებნოს ამ Batch part-ში უკვე მოქაჩული robots.txt, თუ არ არის, ახლავე მოიქაჩოს
+            Robots? robots = RobotsFromBase(crawlerRepository, url.SchemeId, url.HostId);
+            if (robots is null)
+            {
+                await LoadHostRobotsTxt(crawlerRepository, uri, token);
+            }
+            else
+            {
+                _procData.SetRobotsCache(url.HostId, robots);
+            }
+
+            //თუ robots.txt არ არსებობს ან ვერ მოიქაჩა, ჰოსტის ყველა გვერდი დაშვებულია
+            if (!_procData.IsHostCachedInRobotsDictionary(url.HostId))
+            {
+                _procData.SetRobotsCache(url.HostId, null);
+            }
+        }
+
+        Robots? hostRobots = _procData.GetRobots(url.HostId);
+        return hostRobots is null || hostRobots.IsPathAllowed("*", uri.AbsolutePath);
+    }
+
+    private async Task LoadHostRobotsTxt(ICrawlerRepository crawlerRepository, Uri uri, CancellationToken token)
+    {
+        UrlModel? robotsTxtUrl = TrySaveUrl(crawlerRepository, $"{uri.Scheme}://{uri.Authority}/robots.txt", 0,
+            _batchPart.BpId, false, true);
+        if (robotsTxtUrl is null)
+        {
+            return;
+        }
+
+        //ჯერ შენახვა: ახალ ბმულს ანალიზის ჩანაწერისთვის იდენტიფიკატორი სჭირდება, ხოლო ამ პორციაში უკვე
+        //დამუშავებული robots.txt-ის ჯერ შეუნახავი ანალიზის ჩანაწერი მხოლოდ შენახვის შემდეგ ჩანს ბაზაში
+        crawlerRepository.SaveChangesWithTransaction();
+
+        //ამ Batch part-ში უკვე ნაცადი robots.txt ხელახლა არ იქაჩება
+        if (crawlerRepository.GetContentAnalysis(_batchPart.BpId, robotsTxtUrl.UrlId) is not null)
+        {
+            return;
+        }
+
+        await ProcessPage(crawlerRepository, robotsTxtUrl, _batchPart, token);
+        _robotsTxtUrlIdsProcessedOutOfTurn.Add(robotsTxtUrl.UrlId);
+    }
+
     private Robots? RobotsFromBase(ICrawlerRepository crawlerRepository, int schemeId, int hostId)
     {
         string? robotsTxt = crawlerRepository.LoadRobotsFromBase(_batchPart.BpId, schemeId, hostId);
@@ -679,11 +862,7 @@ public sealed class BatchPartRunner
             return null;
         }
 
-        string? host = myUri.Host.Truncate(HostModelConstants.HostNameLength);
-        if (string.IsNullOrWhiteSpace(host))
-        {
-            host = "InvalidHostName";
-        }
+        string host = GetHostName(myUri);
 
         string absolutePath = myUri.AbsolutePath;
 
@@ -693,11 +872,7 @@ public sealed class BatchPartRunner
             extension = "NoExtension";
         }
 
-        string? scheme = myUri.Scheme.Truncate(SchemeModelsConstants.SchemeNameLength);
-        if (string.IsNullOrWhiteSpace(scheme))
-        {
-            scheme = "InvalidSchemeName";
-        }
+        string scheme = GetSchemeName(myUri);
 
         HostModel hostModel = TrySaveHostName(crawlerRepository, host);
         ExtensionModel extensionModel = TrySaveExtension(crawlerRepository, extension);
@@ -724,6 +899,18 @@ public sealed class BatchPartRunner
             urlHashCode, url);
 
         return urlData;
+    }
+
+    private static string GetHostName(Uri uri)
+    {
+        string? host = uri.Host.Truncate(HostModelConstants.HostNameLength);
+        return string.IsNullOrWhiteSpace(host) ? "InvalidHostName" : host;
+    }
+
+    private static string GetSchemeName(Uri uri)
+    {
+        string? scheme = uri.Scheme.Truncate(SchemeModelsConstants.SchemeNameLength);
+        return string.IsNullOrWhiteSpace(scheme) ? "InvalidSchemeName" : scheme;
     }
 
     private HostModel TrySaveHostName(ICrawlerRepository crawlerRepository, string hostName)
@@ -805,6 +992,20 @@ public sealed class BatchPartRunner
                 await _progressReporter.SetMessage(CrawlerReCounterConstants.WorkingOn, uri.ToString(), token);
             }
 
+            //სიტყვების დათვლის რეჟიმში ქრაულერი ნებისმიერ საიტზე გადადის, ამიტომ ჰოსტის robots.txt-ის წესები
+            //გვერდის მოქაჩვამდე მოწმდება. აკრძალული გვერდი რიგიდან ამოირიცხება
+            if (_crawlMode == ECrawlMode.CountWords &&
+                !await IsAllowedByHostRobots(crawlerRepository, urlForProcess, uri, token))
+            {
+                if (_logger.IsEnabled(LogLevel.Information))
+                {
+                    _logger.LogInformation("Page {Uri} is disallowed by robots.txt", uri);
+                }
+
+                urlForProcess.IsAllowed = false;
+                return;
+            }
+
             //_consoleFormatter.WriteInSameLine("Downloading", uri.ToString());
 
             GetOnePageContentResult getOnePageContentResult =
@@ -837,6 +1038,7 @@ public sealed class BatchPartRunner
                     }
 
                     TrySaveUrl(crawlerRepository, locationUri.ToString(), urlForProcess.UrlId, batchPart.BpId);
+                    _urlGraphDeDuplicator.CopyToRepository();
                     //დავადასტუროთ, რომ ამ გვერდის გაანალიზება ვერ მოხდა.
                     crawlerRepository.CreateContentAnalysisRecord(batchPart.BpId, urlForProcess.UrlId, statusCode,
                         lastModifiedDate);
@@ -891,8 +1093,7 @@ public sealed class BatchPartRunner
 
             //_consoleFormatter.WriteInSameLine("Copy Graph", uri.ToString());
 
-            var urlGraphDeDuplicator = new UrlGraphDeDuplicator(crawlerRepository);
-            urlGraphDeDuplicator.CopyToRepository();
+            _urlGraphDeDuplicator.CopyToRepository();
 
             //დავადასტუროთ, რომ ამ გვერდის გაანალიზება მოხდა.
             crawlerRepository.CreateContentAnalysisRecord(batchPart.BpId, urlForProcess.UrlId, statusCode,

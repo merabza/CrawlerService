@@ -33,6 +33,9 @@ public sealed partial class ParseOnePageState // : State
         _url = url;
     }
 
+    //შიგთავსი html დოკუმენტად გაანალიზდა (თუ html კვანძი ან მისამართი ვერ დადგინდა, ანალიზი არ ხდება)
+    public bool IsHtmlDocumentParsed { get; private set; }
+
     public void Execute()
     {
         _currentUri = UriFactory.GetUri(_url.UrlName);
@@ -68,6 +71,8 @@ public sealed partial class ParseOnePageState // : State
         {
             return;
         }
+
+        IsHtmlDocumentParsed = true;
 
         ExtractAllLinks(htmlDoc.DocumentNode);
 

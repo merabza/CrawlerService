@@ -105,6 +105,8 @@ public sealed class CrawlerReCounter : ReCounter, ICrawlProgressReporter
         using IServiceScope scope = _scopeFactory.CreateScope();
         var crawlerRepository = scope.ServiceProvider.GetRequiredService<ICrawlerRepository>();
 
+        await LogProcMessage($"Crawl mode: {_request.CrawlMode}", cancellationToken);
+
         switch (_request.Kind)
         {
             case ECrawlKind.Batch:
@@ -135,7 +137,7 @@ public sealed class CrawlerReCounter : ReCounter, ICrawlProgressReporter
 
         // ReSharper disable once using
         var toolAction = new CrawlerRunnerToolAction(_logger, _httpClientFactory, crawlerRepository, _crawlerParameters,
-            parseOnePageParameters, batchName, batch, _request.NewPartsCreateLimit, this);
+            parseOnePageParameters, batchName, batch, _request.NewPartsCreateLimit, _request.CrawlMode, this);
         await toolAction.Run(cancellationToken);
     }
 
@@ -145,7 +147,8 @@ public sealed class CrawlerReCounter : ReCounter, ICrawlProgressReporter
         var task = new DoCrawlerTaskModel { StartPoints = _request.StartPoints };
         // ReSharper disable once using
         var toolAction = new CrawlerRunnerToolAction(_logger, _httpClientFactory, crawlerRepository, _crawlerParameters,
-            parseOnePageParameters, _request.TaskName ?? string.Empty, task, null, _request.NewPartsCreateLimit, this);
+            parseOnePageParameters, _request.TaskName ?? string.Empty, task, null, _request.NewPartsCreateLimit,
+            _request.CrawlMode, this);
         await toolAction.Run(cancellationToken);
     }
 
@@ -156,7 +159,8 @@ public sealed class CrawlerReCounter : ReCounter, ICrawlProgressReporter
         // ReSharper disable once using
         var toolAction = new OnePageCrawlerRunnerToolAction(_logger, _httpClientFactory, crawlerRepository,
             _crawlerParameters, parseOnePageParameters, _request.TaskName ?? "TestOnePage", task,
-            _request.Url ?? string.Empty, _request.NewPartsCreateLimit, _request.DeleteContentForReanalyze);
+            _request.Url ?? string.Empty, _request.NewPartsCreateLimit, _request.DeleteContentForReanalyze,
+            _request.CrawlMode);
         await toolAction.Run(cancellationToken);
     }
 }

@@ -50,7 +50,7 @@ public static class CrawlerEndpoints
     private static async Task<IResult> RunBatch(HttpRequest httpRequest, IProgressDataManager progressDataManager,
         [FromQuery] string? batchName, ICommandHandler<RunBatchCommand, bool> handler,
         [FromQuery] int newPartsCreateLimit = 0, [FromQuery] int progressDelaySeconds = 1,
-        CancellationToken cancellationToken = default)
+        [FromQuery] ECrawlMode crawlMode = ECrawlMode.CollectTexts, CancellationToken cancellationToken = default)
     {
         string? userName = httpRequest.HttpContext.User.Identity?.Name;
         //კლიენტიდან მოსული დაყოვნება დაიმახსოვროს, რომ პროგრესის ინფორმაცია ამ პერიოდზე ხშირად არ გაიგზავნოს
@@ -58,7 +58,7 @@ public static class CrawlerEndpoints
         await progressDataManager.SetProgressData(userName, ReCounterConstants.ProcName, $"{nameof(RunBatch)} started",
             true, cancellationToken);
 
-        var command = new RunBatchCommand(batchName, userName, newPartsCreateLimit);
+        var command = new RunBatchCommand(batchName, userName, newPartsCreateLimit, crawlMode);
         Result<bool> result = await handler.Handle(command, cancellationToken);
 
         return result.Match(Results.Ok, failure => Results.BadRequest(failure.Error.ToErrorArray()));
@@ -75,7 +75,7 @@ public static class CrawlerEndpoints
         await progressDataManager.SetProgressData(userName, ReCounterConstants.ProcName, $"{nameof(RunTask)} started",
             true, cancellationToken);
 
-        var command = new RunTaskCommand(request.TaskName, userName, request.NewPartsCreateLimit);
+        var command = new RunTaskCommand(request.TaskName, userName, request.NewPartsCreateLimit, request.CrawlMode);
         Result<bool> result = await handler.Handle(command, cancellationToken);
 
         return result.Match(Results.Ok, failure => Results.BadRequest(failure.Error.ToErrorArray()));
@@ -93,7 +93,7 @@ public static class CrawlerEndpoints
             $"{nameof(TestOnePage)} started", true, cancellationToken);
 
         var command = new TestOnePageCommand(request.TaskName, request.Url, userName, request.DeleteContentForReanalyze,
-            request.NewPartsCreateLimit);
+            request.NewPartsCreateLimit, request.CrawlMode);
         Result<bool> result = await handler.Handle(command, cancellationToken);
 
         return result.Match(Results.Ok, failure => Results.BadRequest(failure.Error.ToErrorArray()));

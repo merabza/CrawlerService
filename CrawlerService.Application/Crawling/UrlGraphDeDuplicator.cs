@@ -8,7 +8,9 @@ namespace CrawlerService.Application.Crawling;
 public sealed class UrlGraphDeDuplicator
 {
     private readonly ICrawlerRepository _repository;
-    private readonly SortedDictionary<string, UrlGraphNode> _urlGraphNodes = [];
+
+    //კვანძის გასაღებია (Batch part, საიდან, რა ბმული) — ისევე, როგორც ბაზის უნიკალურ ინდექსში
+    private readonly Dictionary<(int BatchPartId, int FromUrlId, string UrlName), UrlGraphNode> _urlGraphNodes = [];
 
     // ReSharper disable once ConvertToPrimaryConstructor
     public UrlGraphDeDuplicator(ICrawlerRepository repository)
@@ -23,11 +25,8 @@ public sealed class UrlGraphDeDuplicator
             return;
         }
 
-        if (!_urlGraphNodes.ContainsKey(url.UrlName))
-        {
-            _urlGraphNodes.Add(url.UrlName,
-                new UrlGraphNode { FromUrlId = fromUrlPageId, GotUrlNavigation = url, BatchPartId = batchPartId });
-        }
+        _urlGraphNodes.TryAdd((batchPartId, fromUrlPageId, url.UrlName),
+            new UrlGraphNode { FromUrlId = fromUrlPageId, GotUrlNavigation = url, BatchPartId = batchPartId });
     }
 
     public void CopyToRepository()

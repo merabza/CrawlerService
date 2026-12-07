@@ -42,6 +42,7 @@ internal sealed class RunBatchCommandHandler : ICommandHandler<RunBatchCommand, 
         var crawlRequest = new CrawlRequest
         {
             Kind = ECrawlKind.Batch,
+            CrawlMode = request.CrawlMode,
             BatchName = request.BatchName,
             UserName = request.UserName,
             NewPartsCreateLimit = request.NewPartsCreateLimit

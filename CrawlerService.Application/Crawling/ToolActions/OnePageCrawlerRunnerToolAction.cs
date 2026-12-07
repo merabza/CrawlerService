@@ -5,6 +5,7 @@ using CrawlerService.Application.Crawling.Models;
 using CrawlerService.Application.Repositories;
 using CrawlerServiceRoot.Domain.Batches;
 using CrawlerServiceRoot.Domain.BatchParts;
+using CrawlerServiceShared.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace CrawlerService.Application.Crawling.ToolActions;
@@ -17,8 +18,8 @@ public sealed class OnePageCrawlerRunnerToolAction : CrawlerToolAction
     public OnePageCrawlerRunnerToolAction(ILogger logger, IHttpClientFactory httpClientFactory,
         ICrawlerRepository crawlerRepository, CrawlerParameters par, ParseOnePageParameters parseOnePageParameters,
         string taskName, DoCrawlerTaskModel? task, string strUrName, int newPartsCreateLimit,
-        bool deleteContentForReanalyze) : base(logger, par, taskName, task, crawlerRepository, httpClientFactory,
-        parseOnePageParameters, newPartsCreateLimit)
+        bool deleteContentForReanalyze, ECrawlMode crawlMode) : base(logger, par, taskName, task, crawlerRepository,
+        httpClientFactory, parseOnePageParameters, newPartsCreateLimit, crawlMode)
     {
         _strUrName = strUrName;
         _deleteContentForReanalyze = deleteContentForReanalyze;

@@ -6,6 +6,7 @@ using CrawlerService.Application.Repositories;
 using CrawlerService.Application.RobotsTxt;
 using CrawlerServiceRoot.Domain.Batches;
 using CrawlerServiceRoot.Domain.BatchParts;
+using CrawlerServiceShared.Contracts;
 using Microsoft.Extensions.Logging;
 using SystemTools.BackgroundTasks;
 using SystemTools.SystemToolsShared;
@@ -18,6 +19,7 @@ public /*open*/ class CrawlerToolAction : ToolAction
     protected readonly CrawlerParameters Par;
     protected readonly DoCrawlerTaskModel? Task;
     private readonly ICrawlerRepository _crawlerRepository;
+    private readonly ECrawlMode _crawlMode;
 
     private readonly IHttpClientFactory _httpClientFactory;
 
@@ -30,7 +32,7 @@ public /*open*/ class CrawlerToolAction : ToolAction
 
     protected CrawlerToolAction(ILogger logger, CrawlerParameters par, string taskName, DoCrawlerTaskModel? task,
         ICrawlerRepository crawlerRepository, IHttpClientFactory httpClientFactory,
-        ParseOnePageParameters parseOnePageParameters, int newPartsCreateLimit,
+        ParseOnePageParameters parseOnePageParameters, int newPartsCreateLimit, ECrawlMode crawlMode,
         ICrawlProgressReporter? progressReporter = null) : base(logger, taskName, null, null, true)
     {
         CrLogger = logger;
@@ -41,6 +43,7 @@ public /*open*/ class CrawlerToolAction : ToolAction
         _parseOnePageParameters = parseOnePageParameters;
         _crawlerRepository = crawlerRepository;
         _newPartsCreateLimit = newPartsCreateLimit;
+        _crawlMode = crawlMode;
         _progressReporter = progressReporter;
     }
 
@@ -66,8 +69,12 @@ public /*open*/ class CrawlerToolAction : ToolAction
 
         if (batchPart is not null)
         {
+            //Batch და მისი ნაწილი მთელი გაშვების განმავლობაში ინახება. გვერდების ანალიზამდე ისინი კონტექსტს უნდა
+            //მოწყდნენ, თორემ EF მათ კოლექციებში ყველა ახალ ჩანაწერს ჩაამატებდა და change tracker-ის გასუფთავების
+            //შემდეგაც ეს ჩანაწერები მეხსიერებაში დარჩებოდა. აქამდე ყველა ცვლილება უკვე შენახულია
+            _crawlerRepository.ClearChangeTracker();
             batchPartRunner = new BatchPartRunner(CrLogger, _httpClientFactory, _crawlerRepository, Par,
-                _parseOnePageParameters, batchPart, _progressReporter);
+                _parseOnePageParameters, batchPart, _crawlMode, _progressReporter);
         }
 
         if (batchPartRunner is null)

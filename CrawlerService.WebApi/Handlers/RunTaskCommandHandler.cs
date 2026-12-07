@@ -61,6 +61,7 @@ internal sealed class RunTaskCommandHandler : ICommandHandler<RunTaskCommand, bo
         var crawlRequest = new CrawlRequest
         {
             Kind = ECrawlKind.Task,
+            CrawlMode = request.CrawlMode,
             TaskName = request.TaskName,
             StartPoints = startPoints,
             UserName = request.UserName,

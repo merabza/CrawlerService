@@ -5,6 +5,7 @@ using CrawlerService.Application.Crawling.Models;
 using CrawlerService.Application.Repositories;
 using CrawlerServiceRoot.Domain.Batches;
 using CrawlerServiceRoot.Domain.BatchParts;
+using CrawlerServiceShared.Contracts;
 using Microsoft.Extensions.Logging;
 
 namespace CrawlerService.Application.Crawling.ToolActions;
@@ -17,18 +18,18 @@ public sealed class CrawlerRunnerToolAction : CrawlerToolAction
 
     public CrawlerRunnerToolAction(ILogger logger, IHttpClientFactory httpClientFactory,
         ICrawlerRepository crawlerRepository, CrawlerParameters par, ParseOnePageParameters parseOnePageParameters,
-        string taskName, DoCrawlerTaskModel? task, Batch? batch, int newPartsCreateLimit,
+        string taskName, DoCrawlerTaskModel? task, Batch? batch, int newPartsCreateLimit, ECrawlMode crawlMode,
         ICrawlProgressReporter? progressReporter = null) : base(logger, par, taskName, task, crawlerRepository,
-        httpClientFactory, parseOnePageParameters, newPartsCreateLimit, progressReporter)
+        httpClientFactory, parseOnePageParameters, newPartsCreateLimit, crawlMode, progressReporter)
     {
         _batch = batch;
     }
 
     public CrawlerRunnerToolAction(ILogger logger, IHttpClientFactory httpClientFactory,
         ICrawlerRepository crawlerRepository, CrawlerParameters par, ParseOnePageParameters parseOnePageParameters,
-        string taskName, Batch? batch, int newPartsCreateLimit, ICrawlProgressReporter? progressReporter = null) : base(
-        logger, par, taskName, null, crawlerRepository, httpClientFactory, parseOnePageParameters, newPartsCreateLimit,
-        progressReporter)
+        string taskName, Batch? batch, int newPartsCreateLimit, ECrawlMode crawlMode,
+        ICrawlProgressReporter? progressReporter = null) : base(logger, par, taskName, null, crawlerRepository,
+        httpClientFactory, parseOnePageParameters, newPartsCreateLimit, crawlMode, progressReporter)
     {
         _batch = batch;
     }

@@ -42,6 +42,7 @@ internal sealed class ClearTaskFetchedDataCommandHandler(ICrawlerRepository repo
         repository.DeleteBatch(batch);
         repository.SaveChanges();
         repository.DeleteUrlsByHostIds(exclusiveHostIds);
+        repository.DeletePseudoFoldersByHostIds(exclusiveHostIds);
 
         await transaction.CommitAsync(cancellationToken);
 

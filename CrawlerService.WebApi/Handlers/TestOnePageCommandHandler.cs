@@ -62,6 +62,7 @@ internal sealed class TestOnePageCommandHandler : ICommandHandler<TestOnePageCom
         var crawlRequest = new CrawlRequest
         {
             Kind = ECrawlKind.OnePage,
+            CrawlMode = request.CrawlMode,
             TaskName = request.TaskName,
             Url = request.Url,
             StartPoints = startPoints,

@@ -9,6 +9,7 @@ using CrawlerServiceRoot.Domain.ContentsAnalysis;
 using CrawlerServiceRoot.Domain.ExtensionModels;
 using CrawlerServiceRoot.Domain.HostModels;
 using CrawlerServiceRoot.Domain.HostsByBatches;
+using CrawlerServiceRoot.Domain.PseudoFolders;
 using CrawlerServiceRoot.Domain.Robots;
 using CrawlerServiceRoot.Domain.SchemeModels;
 using CrawlerServiceRoot.Domain.TaskModels;
@@ -27,6 +28,11 @@ namespace CrawlerService.Application.Repositories;
 public sealed class CrawlerRepository : ICrawlerRepository
 {
     private const int MaxChangesCount = 100000;
+
+    //საქართველოს დომენები: .ge და ქართულენოვანი .გე (ASCII ფორმით .xn--node)
+    private const string GeDomainSuffix = ".ge";
+    private const string GeIdnDomainSuffix = ".გე";
+    private const string GeIdnAsciiDomainSuffix = ".xn--node";
     private readonly ICrawlerServiceApplicationDbContext _context;
     private readonly ILogger<CrawlerRepository> _logger;
 
@@ -85,6 +91,13 @@ public sealed class CrawlerRepository : ICrawlerRepository
         return _context.BeginTransaction();
     }
 
+    //კონტექსტს წყდება ყველა ობიექტი, რომელსაც ის თვალყურს ადევნებს. გამოძახებამდე ყველა ცვლილება შენახული
+    //უნდა იყოს, ხოლო მოწყვეტილი ობიექტები ახალ ჩანაწერებთან აღარ უნდა დაკავშირდეს
+    public void ClearChangeTracker()
+    {
+        _context.ChangeTracker.Clear();
+    }
+
     public HostModel CheckAddHostName(string hostName)
     {
         HostModel? hostModel = _context.Hosts.SingleOrDefault(a => a.HostName == hostName);
@@ -139,7 +152,7 @@ public sealed class CrawlerRepository : ICrawlerRepository
 
     //public UrlModel AddUrl(string strUrl, int urlHashCode, int hostId, int extensionId, int schemeId)
     public UrlModel AddUrl(string urName, int urlHashCode, HostModel host, ExtensionModel extension, SchemeModel scheme,
-        bool isSiteMap, bool isAllowed)
+        bool isSiteMap, bool isAllowed, PseudoFolder? pseudoFolder)
     {
         _changesCount++;
         return _context.Urls.Add(new UrlModel
@@ -150,7 +163,33 @@ public sealed class CrawlerRepository : ICrawlerRepository
             SchemeNavigation = scheme,
             UrlHashCode = urlHashCode,
             IsSiteMap = isSiteMap,
-            IsAllowed = isAllowed
+            IsAllowed = isAllowed,
+            PseudoFolderNavigation = pseudoFolder
+        }).Entity;
+    }
+
+    public PseudoFolder? GetPseudoFolder(int hostId, int schemeId, int folderHashCode, string folderPath)
+    {
+        //ბაზის კოლაცია რეგისტრს არ არჩევს, ბილიკები კი რეგისტრზეა დამოკიდებული, ამიტომ ბოლო შედარება აქ ხდება
+        List<PseudoFolder> matchFolders =
+        [
+            .. _context.PseudoFolders.Where(w =>
+                w.FolderHashCode == folderHashCode && w.HostId == hostId && w.SchemeId == schemeId)
+        ];
+        return matchFolders.FirstOrDefault(f => f.FolderPath == folderPath);
+    }
+
+    public PseudoFolder AddPseudoFolder(string folderPath, int folderHashCode, HostModel host, SchemeModel scheme,
+        PseudoFolder? parentPseudoFolder)
+    {
+        _changesCount++;
+        return _context.PseudoFolders.Add(new PseudoFolder
+        {
+            FolderPath = folderPath,
+            FolderHashCode = folderHashCode,
+            HostNavigation = host,
+            SchemeNavigation = scheme,
+            ParentPseudoFolderNavigation = parentPseudoFolder
         }).Entity;
     }
 
@@ -240,12 +279,16 @@ public sealed class CrawlerRepository : ICrawlerRepository
     public void FinishBatchPart(BatchPart batchPart)
     {
         batchPart.Finished = DateTime.Now;
-        _context.BatchParts.Update(batchPart);
+        //ქრაულერის ნაწილი კონტექსტს მოწყვეტილია, ამიტომ Update-ის ნაცვლად (რომელიც მთელ მიბმულ გრაფს
+        //თავიდან მიამაგრებდა და ყველა მის ჩანაწერს განაახლებდა) ბაზაში მხოლოდ ეს ერთი ველი ახლდება
+        DateTime? finished = batchPart.Finished;
+        _context.BatchParts.Where(w => w.BpId == batchPart.BpId)
+            .ExecuteUpdate(s => s.SetProperty(p => p.Finished, finished));
     }
 
-    public UrlGraphNode? GetUrlGraphEntry(int fromUrlPageId, int urlUrlId, int batchPartId)
+    public bool UrlGraphEntryExists(int fromUrlPageId, int urlUrlId, int batchPartId)
     {
-        return _context.UrlGraphNodes.Include(i => i.GotUrlNavigation).SingleOrDefault(s =>
+        return _context.UrlGraphNodes.Any(s =>
             s.FromUrlId == fromUrlPageId && s.GotUrlId == urlUrlId && s.BatchPartId == batchPartId);
     }
 
@@ -414,6 +457,28 @@ public sealed class CrawlerRepository : ICrawlerRepository
         ];
     }
 
+    //სიტყვების დათვლის რეჟიმის პორცია: ნებისმიერი საიტის ჯერ გაუანალიზებელი ბმულები (აკრძალული ჰოსტების,
+    //სქემების და გაფართოებების გარდა), დალაგებული იმ ფსევდოფოლდერში ნაპოვნი სიტყვების რაოდენობის კლებით,
+    //რომელშიც ბმული დევს. თანაბარ რეიტინგში .ge დომენები წინ დგება
+    public List<UrlModel> GetOnePortionUrlsByWordsRating(int batchPartId, int maxCount)
+    {
+        return
+        [
+            .. (from u in _context.Urls
+                join ca in _context.ContentsAnalysis.Where(w => w.BatchPartId == batchPartId) on u.UrlId equals ca
+                    .UrlId into gj
+                from g in gj.DefaultIfEmpty()
+                where g == null && u.IsAllowed && !u.HostNavigation.HostProhibited &&
+                      !u.SchemeNavigation.SchProhibited && !u.ExtensionNavigation.ExtProhibited
+                orderby (u.PseudoFolderNavigation == null ? 0L : u.PseudoFolderNavigation.WordsCount) descending,
+                    u.HostNavigation.HostName.EndsWith(GeDomainSuffix) ||
+                    u.HostNavigation.HostName.EndsWith(GeIdnDomainSuffix) ||
+                    u.HostNavigation.HostName.EndsWith(GeIdnAsciiDomainSuffix) descending,
+                    u.UrlId
+                select u).Take(maxCount).Include(x => x.ExtensionNavigation)
+        ];
+    }
+
     public void CreateContentAnalysisRecord(int batchPartBpId, int urlId, HttpStatusCode statusCode,
         DateTime? lastModifiedDateOnServer)
     {
@@ -460,6 +525,15 @@ public sealed class CrawlerRepository : ICrawlerRepository
         return _context.Hosts.Remove(hostForDelete).Entity;
     }
 
+    public void DeleteUrlGraphNodesByHostId(int hostId)
+    {
+        //ჰოსტის წაშლა მის Urls-ებს cascade-ით შლის, მაგრამ UrlGraphNodes→Urls FK-ს ბაზაში NO ACTION აქვს,
+        //ამიტომ ჯერ უნდა წაიშალოს გრაფის კვანძები, რომლებიც ამ ჰოსტის Urls-ებზე მიუთითებენ
+        _context.UrlGraphNodes
+            .Where(w => w.FromUrlNavigation.HostId == hostId || w.GotUrlNavigation.HostId == hostId)
+            .ExecuteDelete();
+    }
+
     #endregion
 
     #region Scheme cruder
@@ -487,6 +561,15 @@ public sealed class CrawlerRepository : ICrawlerRepository
     public SchemeModel DeleteScheme(SchemeModel schemeForDelete)
     {
         return _context.Schemes.Remove(schemeForDelete).Entity;
+    }
+
+    public void DeleteUrlGraphNodesBySchemeId(int schemeId)
+    {
+        //სქემის წაშლა მის Urls-ებს cascade-ით შლის, მაგრამ UrlGraphNodes→Urls FK-ს ბაზაში NO ACTION აქვს,
+        //ამიტომ ჯერ უნდა წაიშალოს გრაფის კვანძები, რომლებიც ამ სქემის Urls-ებზე მიუთითებენ
+        _context.UrlGraphNodes
+            .Where(w => w.FromUrlNavigation.SchemeId == schemeId || w.GotUrlNavigation.SchemeId == schemeId)
+            .ExecuteDelete();
     }
 
     #endregion
@@ -589,6 +672,20 @@ public sealed class CrawlerRepository : ICrawlerRepository
         return _context.Urls.Where(w => hostIds.Contains(w.HostId))
             .Where(w => !_context.UrlGraphNodes.Any(g => g.FromUrlId == w.UrlId || g.GotUrlId == w.UrlId))
             .ExecuteDelete();
+    }
+
+    public void DeletePseudoFoldersByHostIds(List<int> hostIds)
+    {
+        if (hostIds.Count == 0)
+        {
+            return;
+        }
+
+        //ფსევდოფოლდერების რეიტინგი წაშლილი ბმულების სიტყვებსაც შეიცავს, ამიტომ ამ ჰოსტების ფოლდერები იშლება,
+        //დარჩენილ ბმულებს კი ფოლდერი და სიტყვების რაოდენობა ნულდება — შემდეგი ანალიზისას თავიდან დაითვლება
+        _context.Urls.Where(w => hostIds.Contains(w.HostId)).ExecuteUpdate(s =>
+            s.SetProperty(p => p.PseudoFolderId, (int?)null).SetProperty(p => p.WordsCount, (int?)null));
+        _context.PseudoFolders.Where(w => hostIds.Contains(w.HostId)).ExecuteDelete();
     }
 
     #endregion

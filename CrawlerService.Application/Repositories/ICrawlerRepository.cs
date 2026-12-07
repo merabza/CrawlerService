@@ -6,6 +6,7 @@ using CrawlerServiceRoot.Domain.BatchParts;
 using CrawlerServiceRoot.Domain.ContentsAnalysis;
 using CrawlerServiceRoot.Domain.ExtensionModels;
 using CrawlerServiceRoot.Domain.HostModels;
+using CrawlerServiceRoot.Domain.PseudoFolders;
 using CrawlerServiceRoot.Domain.SchemeModels;
 using CrawlerServiceRoot.Domain.TaskModels;
 using CrawlerServiceRoot.Domain.TaskStartPoints;
@@ -24,18 +25,21 @@ public interface ICrawlerRepository
     int SaveChanges();
     int SaveChangesWithTransaction();
     IDbContextTransaction GetTransaction();
+    void ClearChangeTracker();
 
     List<HostModel> GetHostsList();
     HostModel? GetHostByName(string hostName);
     HostModel UpdateHost(HostModel host);
     HostModel CreateHost(HostModel newHost);
     HostModel DeleteHost(HostModel hostForDelete);
+    void DeleteUrlGraphNodesByHostId(int hostId);
 
     List<SchemeModel> GetSchemesList();
     SchemeModel? GetSchemeByName(string schemeName);
     SchemeModel UpdateScheme(SchemeModel scheme);
     SchemeModel CreateScheme(SchemeModel newScheme);
     SchemeModel DeleteScheme(SchemeModel schemeForDelete);
+    void DeleteUrlGraphNodesBySchemeId(int schemeId);
 
     List<Batch> GetBatchesList();
     Batch? GetBatchByName(string batchName);
@@ -44,6 +48,7 @@ public interface ICrawlerRepository
     Batch DeleteBatch(Batch batchForDelete);
     List<int> GetBatchExclusiveHostIds(int batchId);
     int DeleteUrlsByHostIds(List<int> hostIds);
+    void DeletePseudoFoldersByHostIds(List<int> hostIds);
 
     List<TaskModel> GetTasksList();
     TaskModel? GetTaskByName(string taskName);
@@ -62,7 +67,12 @@ public interface ICrawlerRepository
     UrlModel? GetUrl(int hostId, int extId, int scmId, int urlHashCode, string urName);
 
     UrlModel AddUrl(string urName, int urlHashCode, HostModel host, ExtensionModel extension, SchemeModel scheme,
-        bool isSiteMap, bool isAllowed);
+        bool isSiteMap, bool isAllowed, PseudoFolder? pseudoFolder);
+
+    PseudoFolder? GetPseudoFolder(int hostId, int schemeId, int folderHashCode, string folderPath);
+
+    PseudoFolder AddPseudoFolder(string folderPath, int folderHashCode, HostModel host, SchemeModel scheme,
+        PseudoFolder? parentPseudoFolder);
 
     void AddUrlGraph(UrlGraphNode urlGraphNode);
     void AddUrlGraph(int fromUrlPageId, UrlModel gotUrl, int batchPartId);
@@ -73,7 +83,8 @@ public interface ICrawlerRepository
     BatchPart TryCreateNewPart(int batchId);
     void FinishBatchPart(BatchPart batchPart);
     List<UrlModel> GetOnePortionUrls(int batchPartId, int maxCount);
-    UrlGraphNode? GetUrlGraphEntry(int fromUrlPageId, int urlUrlId, int batchPartId);
+    List<UrlModel> GetOnePortionUrlsByWordsRating(int batchPartId, int maxCount);
+    bool UrlGraphEntryExists(int fromUrlPageId, int urlUrlId, int batchPartId);
 
     void CreateContentAnalysisRecord(int batchPartBpId, int urlId, HttpStatusCode statusCode,
         DateTime? lastModifiedDateOnServer);

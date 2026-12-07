@@ -3,6 +3,7 @@ using System.Threading;
 using CrawlerService.Application.RobotsTxt;
 using CrawlerServiceRoot.Domain.ExtensionModels;
 using CrawlerServiceRoot.Domain.HostModels;
+using CrawlerServiceRoot.Domain.PseudoFolders;
 using CrawlerServiceRoot.Domain.SchemeModels;
 using CrawlerServiceRoot.Domain.Terms;
 using CrawlerServiceRoot.Domain.TermTypes;
@@ -15,6 +16,9 @@ public sealed class ProcData // : IDisposable
     private const int MaxCacheRecordCount = 10000;
     private readonly Dictionary<string, ExtensionModel> _extensionsCache = new();
     private readonly Dictionary<string, HostModel> _hostsCache = new();
+
+    //გასაღები: ფსევდოფოლდერის სრული მისამართი (scheme://host/path/)
+    private readonly Dictionary<string, PseudoFolder> _pseudoFoldersCache = new();
 
     //private readonly ConcurrentDictionary<int, List<UrlAllowModel>> _urlAllowsCache = new();
     private readonly Dictionary<int, Robots?> _robots = new();
@@ -35,7 +39,8 @@ public sealed class ProcData // : IDisposable
 
     public bool NeedsToReduceCache()
     {
-        return _urlCache.Count > MaxCacheRecordCount || _termCache.Count > MaxCacheRecordCount;
+        return _urlCache.Count > MaxCacheRecordCount || _termCache.Count > MaxCacheRecordCount ||
+               _pseudoFoldersCache.Count > MaxCacheRecordCount;
     }
 
     public void ReduceCache()
@@ -68,6 +73,11 @@ public sealed class ProcData // : IDisposable
         if (_termCache.Count > MaxCacheRecordCount)
         {
             _termCache.Clear();
+        }
+
+        if (_pseudoFoldersCache.Count > MaxCacheRecordCount)
+        {
+            _pseudoFoldersCache.Clear();
         }
     }
 
@@ -154,6 +164,16 @@ public sealed class ProcData // : IDisposable
         _hostsCache.TryAdd(host.HostName, host);
     }
 
+    public PseudoFolder? GetPseudoFolderByAddress(string folderAddress)
+    {
+        return _pseudoFoldersCache.GetValueOrDefault(folderAddress);
+    }
+
+    public void AddPseudoFolder(string folderAddress, PseudoFolder pseudoFolder)
+    {
+        _pseudoFoldersCache.TryAdd(folderAddress, pseudoFolder);
+    }
+
     internal TermType? GetTermTypeByKey(string termTypeName)
     {
         return _termTypesCache.GetValueOrDefault(termTypeName);
@@ -174,7 +194,8 @@ public sealed class ProcData // : IDisposable
         _termCache.TryAdd(term.TermText, term);
     }
 
-    public void SetRobotsCache(int hostId, Robots robots)
+    //null ნიშნავს, რომ ჰოსტს robots.txt არ აქვს ან ვერ მოიქაჩა
+    public void SetRobotsCache(int hostId, Robots? robots)
     {
         if (!_robots.TryAdd(hostId, robots))
         {
