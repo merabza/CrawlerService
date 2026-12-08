@@ -56,6 +56,24 @@ public sealed partial class BatchPartRunnerTests
     }
 
     [Fact]
+    public async Task RunBatchPart_EmptyPortion_ReturnsFalse()
+    {
+        bool anyUrlsLoaded = await _ctx.CreateRunner().RunBatchPart();
+
+        Assert.False(anyUrlsLoaded);
+    }
+
+    [Fact]
+    public async Task RunBatchPart_LoadedPortion_ReturnsTrue()
+    {
+        _ctx.Repository.AddPortion(SavedPage());
+
+        bool anyUrlsLoaded = await _ctx.CreateRunner().RunBatchPart();
+
+        Assert.True(anyUrlsLoaded);
+    }
+
+    [Fact]
     public async Task RunBatchPart_TwoPortions_ProcessesUrlsOfBothPortions()
     {
         RespondHtml(PageUrl);

@@ -24,6 +24,8 @@ namespace CrawlerService.Application.Tests.Crawling.ToolActions;
 public sealed class CrawlerToolActionTests
 {
     private const string TaskName = "TestTask";
+    private const string StartPointWithoutScheme = "example.com";
+    private const string ValidStartPoint = "https://example.com/news/";
 
     private readonly Batch _batch = CrawlerTestData.CreateBatch();
     private readonly Mock<IHttpClientFactory> _httpClientFactory = new();
@@ -336,6 +338,51 @@ public sealed class CrawlerToolActionTests
     }
 
     [Fact]
+    public void PrepareBatchPart_WhenWarningLoggingEnabled_LogsStartPointWithoutSchemeAsIgnored()
+    {
+        // Arrange
+        _logger.Setup(l => l.IsEnabled(LogLevel.Warning)).Returns(true);
+        _repository.Setup(r => r.GetBatchByName(TaskName)).Returns(_batch);
+        TestableCrawlerToolAction sut = CreateSut(CreateTaskWithStartPointWithoutScheme());
+
+        // Act
+        sut.CallPrepareBatchPart();
+
+        // Assert
+        _logger.VerifyLog(LogLevel.Warning, IgnoredStartPointWarning(StartPointWithoutScheme), Times.Once());
+    }
+
+    [Fact]
+    public void PrepareBatchPart_WhenWarningLoggingEnabled_DoesNotLogValidStartPointAsIgnored()
+    {
+        // Arrange
+        _logger.Setup(l => l.IsEnabled(LogLevel.Warning)).Returns(true);
+        _repository.Setup(r => r.GetBatchByName(TaskName)).Returns(_batch);
+        TestableCrawlerToolAction sut = CreateSut(CreateTaskWithStartPointWithoutScheme());
+
+        // Act
+        sut.CallPrepareBatchPart();
+
+        // Assert
+        _logger.VerifyLog(LogLevel.Warning, IgnoredStartPointWarning(ValidStartPoint), Times.Never());
+    }
+
+    [Fact]
+    public void PrepareBatchPart_WhenWarningLoggingDisabled_DoesNotLogIgnoredStartPoint()
+    {
+        // Arrange
+        _logger.Setup(l => l.IsEnabled(LogLevel.Warning)).Returns(false);
+        _repository.Setup(r => r.GetBatchByName(TaskName)).Returns(_batch);
+        TestableCrawlerToolAction sut = CreateSut(CreateTaskWithStartPointWithoutScheme());
+
+        // Act
+        sut.CallPrepareBatchPart();
+
+        // Assert
+        _logger.VerifyLog(LogLevel.Warning, IgnoredStartPointWarning(StartPointWithoutScheme), Times.Never());
+    }
+
+    [Fact]
     public void PrepareBatchPart_WhenInformationLoggingEnabled_LogsCrawledBatchName()
     {
         // Arrange
@@ -617,6 +664,16 @@ public sealed class CrawlerToolActionTests
         {
             StartPoints = ["https://example.com/news/", "not a valid uri", "http://other.org/"]
         };
+    }
+
+    private static DoCrawlerTaskModel CreateTaskWithStartPointWithoutScheme()
+    {
+        return new DoCrawlerTaskModel { StartPoints = [StartPointWithoutScheme, ValidStartPoint] };
+    }
+
+    private static string IgnoredStartPointWarning(string startPoint)
+    {
+        return $"Start point {startPoint} is not a valid address and is ignored";
     }
 
     private List<BatchPartRunner?> CreateRunnersWithoutParts(TestableCrawlerToolAction sut, int count)

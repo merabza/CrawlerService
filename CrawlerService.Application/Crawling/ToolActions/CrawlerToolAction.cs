@@ -115,6 +115,16 @@ public /*open*/ class CrawlerToolAction : ToolAction
             crawlerRepository.SaveChanges();
         }
 
+        //სქემის გარეშე სტარტ-წერტილი (მაგალითად top.ge) Uri-დ ვერ იქცევა და ქვემოთ გამოტოვდება.
+        //ვალიდაციამდე შენახული ასეთი სტარტ-წერტილი რომ უჩუმრად არ გამოტოვდეს, ლოგში ჩაიწეროს
+        if (CrLogger.IsEnabled(LogLevel.Warning))
+        {
+            foreach (string startPoint in Task.StartPoints.Where(x => UriFactory.GetUri(x) is null))
+            {
+                CrLogger.LogWarning("Start point {StartPoint} is not a valid address and is ignored", startPoint);
+            }
+        }
+
         //მოხდეს _task.StartPoints-ების განხილვა. თითოეულისათვის:
         //გამოიყოს საწყისი მისამართიდან ჰოსტი და სქემა,
         //შემოწმდეს და თუ არ არსებობს ბაზაში ასეთი ჰოსტი ან სქემა, დარეგისტრირდეს თითოეული.

@@ -329,6 +329,7 @@ public sealed class CrawlerReCounterTests : IDisposable
         _repository.Setup(r => r.GetOpenedBatchPart(_batch.BatchId)).Returns((BatchPart?)null);
         _repository.Setup(r => r.TryCreateNewPart(_batch.BatchId))
             .Returns(() => CrawlerTestData.CreateBatchPart(_batch, CrawlerTestData.NewPartId));
+        _repository.SetupOneUrlInEveryPart();
         CrawlerReCounter sut = CreateSut(CreateBatchRequest(newPartsCreateLimit: 2));
 
         // Act

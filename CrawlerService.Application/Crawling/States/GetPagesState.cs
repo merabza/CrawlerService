@@ -67,14 +67,10 @@ public sealed class GetPagesState // : State
         _logger.LogInformation("Finish Batch Part");
         _repository.FinishBatchPart(_batchPart);
         _repository.SaveChanges();
-        if (!_batchPart.BatchNavigation.AutoCreateNextPart)
-        {
-            return [];
-        }
 
-        _repository.TryCreateNewPart(_batchPart.BatchId);
-        _repository.SaveChanges();
-
+        //შემდეგ ნაწილს (Batch.AutoCreateNextPart-ის გათვალისწინებით) ნაწილების ციკლი ქმნის CrawlerRunnerToolAction-ში.
+        //აქაც რომ იქმნებოდა, ყოველი დასრულებული ნაწილის შემდეგ ორი ნაწილი ჩნდებოდა: ერთს ციკლი იყენებდა,
+        //მეორე დაუსრულებელი რჩებოდა და GetOpenedBatchPart შემდეგ გაშვებაზე შეცდომას აგდებდა
         return [];
     }
 }

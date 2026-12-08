@@ -250,9 +250,11 @@ public sealed class GetPagesStateTests
     }
 
     [Fact]
-    public void GetPages_WhenNoUrlsLeftAndAutoCreateEnabled_CreatesNewPartOfSameBatch()
+    public void GetPages_WhenNoUrlsLeftAndAutoCreateEnabled_DoesNotCreateNewPart()
     {
         // Arrange
+        //the next part is created by the parts loop of CrawlerRunnerToolAction; a part created here as well
+        //was never run and stayed unfinished
         BatchPart batchPart = CreateBatchPart(true);
         _repository.Setup(r => r.GetOnePortionUrls(It.IsAny<int>(), It.IsAny<int>())).Returns(() => []);
         GetPagesState sut = CreateSut(batchPart, ECrawlMode.CollectTexts);
@@ -261,33 +263,7 @@ public sealed class GetPagesStateTests
         sut.GetPages();
 
         // Assert
-        _repository.Verify(r => r.TryCreateNewPart(CrawlerTestData.BatchId), Times.Once);
-    }
-
-    [Fact]
-    public void GetPages_WhenNoUrlsLeftAndAutoCreateEnabled_FinishesPartBeforeCreatingNewOne()
-    {
-        // Arrange
-        BatchPart batchPart = CreateBatchPart(true);
-        List<string> calls = [];
-        _repository.Setup(r => r.GetOnePortionUrls(It.IsAny<int>(), It.IsAny<int>())).Returns(() => []);
-        _repository.Setup(r => r.FinishBatchPart(It.IsAny<BatchPart>()))
-            .Callback(() => calls.Add(nameof(ICrawlerRepository.FinishBatchPart)));
-        _repository.Setup(r => r.SaveChanges()).Callback(() => calls.Add(nameof(ICrawlerRepository.SaveChanges)));
-        _repository.Setup(r => r.TryCreateNewPart(It.IsAny<int>()))
-            .Callback(() => calls.Add(nameof(ICrawlerRepository.TryCreateNewPart)));
-        GetPagesState sut = CreateSut(batchPart, ECrawlMode.CollectTexts);
-        string[] expectedCalls =
-        [
-            nameof(ICrawlerRepository.FinishBatchPart), nameof(ICrawlerRepository.SaveChanges),
-            nameof(ICrawlerRepository.TryCreateNewPart), nameof(ICrawlerRepository.SaveChanges)
-        ];
-
-        // Act
-        sut.GetPages();
-
-        // Assert
-        Assert.Equal(expectedCalls, calls);
+        _repository.Verify(r => r.TryCreateNewPart(It.IsAny<int>()), Times.Never);
     }
 
     [Fact]

@@ -99,8 +99,11 @@ public sealed class BatchPartRunner
         //ეს საშუალებას მოგვცემს დავადგინოთ საიტზე რომელიმე გვერდი მოკვდა თუ არა.
     }
 
-    public async Task RunBatchPart(CancellationToken token = default)
+    //აბრუნებს true-ს, თუ ნაწილში მოსაქაჩად ერთი ბმული მაინც ჩაიტვირთა
+    public async Task<bool> RunBatchPart(CancellationToken token = default)
     {
+        bool anyUrlsLoaded = false;
+
         //ჩაიტვირთოს ულუფა წინასწარ განსაზღვრული მაქსიმალური რაოდენობის მოუქაჩავი მისამართების
         //ეს მისამართები ჩადგეს რიგში და სათითაოდ თითოეულისთვის
         //აქედან უნდა დავიწყოთ პორციების ჩატვირთვის ციკლი
@@ -109,7 +112,7 @@ public sealed class BatchPartRunner
             //თუ მოთხოვნილია პროცესის შეჩერება, გამოვიდეთ მეთოდიდან
             if (token.IsCancellationRequested)
             {
-                return;
+                return anyUrlsLoaded;
             }
 
             _procData = new ProcData();
@@ -124,8 +127,10 @@ public sealed class BatchPartRunner
 
             if (loadedUrls.Count == 0)
             {
-                break;
+                return anyUrlsLoaded;
             }
+
+            anyUrlsLoaded = true;
 
             if (_progressReporter is not null)
             {
@@ -141,7 +146,7 @@ public sealed class BatchPartRunner
                 //თუ მოთხოვნილია პროცესის შეჩერება, გამოვიდეთ მეთოდიდან
                 if (token.IsCancellationRequested)
                 {
-                    return;
+                    return anyUrlsLoaded;
                 }
 
                 if (!_robotsTxtUrlIdsProcessedOutOfTurn.Contains(urlModel.UrlId))

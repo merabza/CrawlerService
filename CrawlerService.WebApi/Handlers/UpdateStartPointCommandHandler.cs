@@ -1,8 +1,10 @@
 using System.Threading;
 using System.Threading.Tasks;
 using CrawlerService.Application.Repositories;
+using CrawlerService.Application.RobotsTxt;
 using CrawlerService.WebApi.CommandRequests;
 using CrawlerServiceRoot.Domain.TaskStartPoints;
+using CrawlerServiceShared.Contracts.Errors;
 using SystemTools.Application.Abstractions.Messaging;
 using SystemTools.SharedKernel;
 
@@ -13,6 +15,11 @@ internal sealed class UpdateStartPointCommandHandler(ICrawlerRepository reposito
 {
     public Task<Result<bool>> Handle(UpdateStartPointCommand request, CancellationToken cancellationToken)
     {
+        if (!UriFactory.IsValidStartPoint(request.StartPoint.StartPoint))
+        {
+            return Task.FromResult<Result<bool>>(CrawlerServiceErrors.InvalidStartPoint(request.StartPoint.StartPoint));
+        }
+
         repository.UpdateStartPoint(new TaskStartPoint
         {
             TspId = request.StartPoint.TspId,

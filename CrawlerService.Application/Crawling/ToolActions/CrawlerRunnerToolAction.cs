@@ -53,6 +53,9 @@ public sealed class CrawlerRunnerToolAction : CrawlerToolAction
                 return true;
             }
 
+            //გახსნილი ნაწილი თუ არ გვაქვს, CreateBatchPartRunner ახალ ნაწილს შექმნის
+            bool isNewPart = batchPart is null;
+
             //2. Start
             BatchPartRunner? batchPartRunner = CreateBatchPartRunner(batchPart, batch);
             //2. Finish
@@ -63,7 +66,15 @@ public sealed class CrawlerRunnerToolAction : CrawlerToolAction
 
             batchPartRunner.InitBachPart(Task?.StartPoints ?? [], batch);
 
-            await batchPartRunner.RunBatchPart(cancellationToken);
+            bool anyUrlsLoaded = await batchPartRunner.RunBatchPart(cancellationToken);
+
+            //ახლად შექმნილ ნაწილში მოსაქაჩი ბმული არ აღმოჩნდა, ასეთივე იქნება ყოველი შემდეგი ახალი ნაწილიც.
+            //ამიტომ ახალი ნაწილები აღარ იქმნება, თორემ შეუზღუდავი ლიმიტისას ციკლი უსასრულოდ შექმნიდა ცარიელ ნაწილებს
+            if (isNewPart && !anyUrlsLoaded && !cancellationToken.IsCancellationRequested)
+            {
+                CrLogger.LogWarning("New batch part has no Urls to crawl, new parts will not be created");
+                return false;
+            }
 
             batchPart = null;
         }

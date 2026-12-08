@@ -5,10 +5,13 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\CrawlerServiceShared\CrawlerServiceShared.Contracts\CrawlerServiceShared.Contracts.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CrawlerServiceRoot.Application.Abstractions" />
     <PackageReference Include="CrawlerServiceRoot.Domain" />
-    <PackageReference Include="CrawlerServiceShared.Contracts" />
     <PackageReference Include="HtmlAgilityPack" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Microsoft.Extensions.Http" />

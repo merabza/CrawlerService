@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
@@ -159,6 +160,10 @@ public sealed class CrawlerRunnerToolActionTests
     public async Task Run_WithoutOpenedPart_CreatesNoMoreNewPartsThanLimit()
     {
         // Arrange
+        using var httpMessageHandler = new FakeHttpMessageHandler(HttpStatusCode.NotFound);
+        using var httpClient = new HttpClient(httpMessageHandler, false);
+        _httpClientFactory.Setup(f => f.CreateClient(It.IsAny<string>())).Returns(httpClient);
+        _repository.SetupOneUrlInEveryPart();
         SetupNoOpenedPartAndNewPartCreation();
         CrawlerRunnerToolAction sut = CreateSut(_batch, 2);
 
@@ -167,6 +172,68 @@ public sealed class CrawlerRunnerToolActionTests
 
         // Assert
         _repository.Verify(r => r.TryCreateNewPart(CrawlerTestData.BatchId), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Run_WithUnlimitedNewParts_WhenNewPartHasNoUrls_CreatesOnlyThatPart()
+    {
+        // Arrange
+        //a second part means the run did not stop: it is cancelled, so that the test fails instead of hanging
+        using var cancellationTokenSource = new CancellationTokenSource();
+        int createdPartsCount = 0;
+        _repository.Setup(r => r.GetOpenedBatchPart(_batch.BatchId)).Returns((BatchPart?)null);
+        _repository.Setup(r => r.TryCreateNewPart(_batch.BatchId)).Callback(() =>
+        {
+            createdPartsCount++;
+            if (createdPartsCount == 2)
+            {
+                cancellationTokenSource.Cancel();
+            }
+        }).Returns(() => CrawlerTestData.CreateBatchPart(_batch, CrawlerTestData.NewPartId));
+        CrawlerRunnerToolAction sut = CreateSut(_batch, -1);
+
+        // Act
+        await sut.Run(cancellationTokenSource.Token);
+
+        // Assert
+        _repository.Verify(r => r.TryCreateNewPart(CrawlerTestData.BatchId), Times.Once);
+    }
+
+    [Fact]
+    public async Task Run_WhenOpenedPartHasNoUrlsLeft_CreatesNewPart()
+    {
+        // Arrange
+        _repository.Setup(r => r.TryCreateNewPart(_batch.BatchId))
+            .Returns(() => CrawlerTestData.CreateBatchPart(_batch, CrawlerTestData.NewPartId));
+        CrawlerRunnerToolAction sut = CreateSut(_batch, 1);
+
+        // Act
+        await sut.Run();
+
+        // Assert
+        _repository.Verify(r => r.TryCreateNewPart(CrawlerTestData.BatchId), Times.Once);
+    }
+
+    [Fact]
+    public async Task Run_WhenBatchAutoCreatesParts_CreatesOnlyOneNewPartAfterFinishedPart()
+    {
+        // Arrange
+        //the opened part has no urls left; the run is cancelled when the next part starts loading its urls
+        Batch batch = CrawlerTestData.CreateBatch(true);
+        using var cancellationTokenSource = new CancellationTokenSource();
+        _repository.Setup(r => r.GetOpenedBatchPart(batch.BatchId))
+            .Returns(CrawlerTestData.CreateBatchPart(batch, CrawlerTestData.OpenedPartId));
+        _repository.Setup(r => r.TryCreateNewPart(batch.BatchId))
+            .Returns(() => CrawlerTestData.CreateBatchPart(batch, CrawlerTestData.NewPartId));
+        _repository.Setup(r => r.GetOnePortionUrls(CrawlerTestData.NewPartId, It.IsAny<int>()))
+            .Callback(() => cancellationTokenSource.Cancel()).Returns(() => []);
+        CrawlerRunnerToolAction sut = CreateSut(batch);
+
+        // Act
+        await sut.Run(cancellationTokenSource.Token);
+
+        // Assert
+        _repository.Verify(r => r.TryCreateNewPart(CrawlerTestData.BatchId), Times.Once);
     }
 
     [Fact]

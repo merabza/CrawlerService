@@ -64,4 +64,17 @@ internal static class CrawlerRepositoryMockFactory
             });
         return repository;
     }
+
+    //Every part gets one url in its first portion; the next (empty) portion finishes the part
+    public static void SetupOneUrlInEveryPart(this Mock<ICrawlerRepository> repository)
+    {
+        int loadedPortionsCount = 0;
+        repository.Setup(r => r.GetOnePortionUrls(It.IsAny<int>(), It.IsAny<int>())).Returns(() =>
+        {
+            loadedPortionsCount++;
+            return loadedPortionsCount % 2 == 1
+                ? [CrawlerTestData.CreateUrl(SavedUrlId, CrawlerTestData.StartPoint)]
+                : [];
+        });
+    }
 }
