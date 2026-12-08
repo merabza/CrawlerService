@@ -470,7 +470,7 @@ public sealed class CrawlerRepository : ICrawlerRepository
                 from g in gj.DefaultIfEmpty()
                 where g == null && u.IsAllowed && !u.HostNavigation.HostProhibited &&
                       !u.SchemeNavigation.SchProhibited && !u.ExtensionNavigation.ExtProhibited
-                orderby (u.PseudoFolderNavigation == null ? 0L : u.PseudoFolderNavigation.WordsCount) descending,
+                orderby u.PseudoFolderNavigation == null ? 0L : u.PseudoFolderNavigation.WordsCount descending,
                     u.HostNavigation.HostName.EndsWith(GeDomainSuffix) ||
                     u.HostNavigation.HostName.EndsWith(GeIdnDomainSuffix) ||
                     u.HostNavigation.HostName.EndsWith(GeIdnAsciiDomainSuffix) descending,
