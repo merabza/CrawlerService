@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Repository layout — sibling repos are required
 
-This repo is one of six sibling clones that must sit next to each other, because the solution and the csproj files reference them by relative path (`..\..\SystemTools\...`):
+This repo is one of six sibling clones that must sit next to each other, because the solution references their projects by relative path (`../SystemTools/...`), and so does every module switched to `ProjectReference` (`..\..\SystemTools\...`, see "Modules are local NuGet packages"):
 
 ```
 D:\1WorkDotnet\CrawlerService\        <- solution tree root
@@ -16,7 +16,7 @@ D:\1WorkDotnet\CrawlerService\        <- solution tree root
 └── WebSystemTools\                   <- shared web libraries repo
 ```
 
-Editing the sibling repos is allowed and normal — they build as part of this solution.
+Editing the sibling repos is allowed and normal — they build as part of this solution, but the app uses their published packages until you switch it to `ProjectReference` (see "Modules are local NuGet packages").
 
 ## Build and run
 
@@ -25,17 +25,19 @@ dotnet build CrawlerService.slnx        # solution is .slnx format; there is no 
 dotnet run --project CrawlerService     # dev server, listens on http://*:5028 (Swagger UI in dev)
 ```
 
-- .NET 10 (`net10.0`), SQL Server, `ImplicitUsings` disabled, `Nullable` enabled.
+- .NET 11 (`net11.0`), SQL Server, `ImplicitUsings` disabled, `Nullable` enabled.
 - Tests (xUnit + Moq): `CrawlerService.Application.Tests` and `CrawlerService.WebApi.Tests`; repository tests run the real `CrawlerDbContext` on in-memory SQLite. Verification = clean build (analyzers are strict, see below) + `dotnet test CrawlerService.slnx`; after a contract change also `dotnet test ..\CrawlerServiceShared\CrawlerServiceShared.slnx`.
 - **All warnings are errors** (`TreatWarningsAsErrors`, `AnalysisMode=All`, SonarAnalyzer in every project via `Directory.Build.props`). Rules that have actually broken builds here: CA1849 (no sync-over-async in async methods — `CommitAsync()`, not `Commit()`) and CA1873 (wrap log calls with computed arguments in `logger.IsEnabled(...)` checks).
 - **MSB3027 (file locked) at the bin-copy stage means the app is running** (the CrawlerService dev server or the CrawlerConsole client). The compile itself succeeded. Either stop the app or verify compile-only with `-p:OutputPath=<scratch dir>`; do not kill the user's running app without asking.
 - NuGet versions are centrally managed in `Directory.Packages.props` (`ManagePackageVersionsCentrally`).
 
-## Critical: ProjectReference only for SystemTools/WebSystemTools
+## Modules are local NuGet packages
 
-**Zero `PackageReference` to `SystemTools.*` or `WebSystemTools.*` may exist anywhere in the solution tree** (all four repos — grep every csproj when in doubt). These are consumed exclusively via `ProjectReference` (`..\..\SystemTools\<name>\<name>.csproj`).
+Every sibling module (`SystemTools.*`, `WebSystemTools.*`, `CrawlerServiceRoot.*`, `CrawlerServiceDbPart.Db`, `CrawlerServiceShared.Contracts`) is consumed as a NuGet package from the BaGetter feed; the versions are in each repo's `Directory.Packages.props`.
 
-Why: deployment publishes self-contained with a global `/p:AssemblyVersion` stamp applied to every source-built project. A single leftover package edge inserts an unstamped (1.0.0.0) package node into the restore graph; NuGet version unification then evicts the project node, publish ships the 1.0.0.0 DLL while stamped DLLs request the stamped version, and the service dies on Linux at startup with `FileNotFoundException`. To verify, check the app's `obj/project.assets.json`: every `SystemTools.*`/`WebSystemTools.*` entry must be `"type": "project"`.
+To change a module, switch its `PackageReference` to a `ProjectReference` (`..\..\<Repo>\<Project>\<Project>.csproj`) in every project that uses it, transitive users included (a package that depends on the module, such as `CrawlerServiceDbPart.Db` on `CrawlerServiceRoot.*`, must become a project too), then make and test the change. Afterwards SupportTools "Distribute all packages" publishes new module versions, bumps them in `Directory.Packages.props` and switches the `ProjectReference`s that point into this tree's clones back to packages.
+
+Never let a module be a project in one place and a package in another. NuGet unifies it to a single node, publish ships that one DLL, and assemblies built against the other version fail to load: this once killed the service on Linux at startup with `FileNotFoundException`. To verify, check the app's `obj/project.assets.json`: every entry of a switched module must be `"type": "project"`.
 
 ## Critical: CrawlerServiceShared exists as two clones
 
