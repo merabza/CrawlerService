@@ -37,6 +37,10 @@
     <Project Path="../WebSystemTools/WebSystemTools.TestToolsData/WebSystemTools.TestToolsData.csproj" />
     <Project Path="../WebSystemTools/WebSystemTools.WindowsServiceTools/WebSystemTools.WindowsServiceTools.csproj" />
   </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="CrawlerService.Application.Tests/CrawlerService.Application.Tests.csproj" />
+    <Project Path="CrawlerService.WebApi.Tests/CrawlerService.WebApi.Tests.csproj" />
+  </Folder>
   <Project Path="CrawlerService.Application/CrawlerService.Application.csproj" Id="ac9d524b-631f-4787-9689-01e1722f8b77" />
   <Project Path="CrawlerService.WebApi/CrawlerService.WebApi.csproj" Id="3b3b9b5d-84c0-4f81-92db-b10b5af434e1" />
   <Project Path="CrawlerService/CrawlerService.csproj" />

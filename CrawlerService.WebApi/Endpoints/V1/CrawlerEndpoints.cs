@@ -47,7 +47,7 @@ public static class CrawlerEndpoints
     }
 
     // POST api/v1/crawler/runbatch
-    private static async Task<IResult> RunBatch(HttpRequest httpRequest, IProgressDataManager progressDataManager,
+    internal static async Task<IResult> RunBatch(HttpRequest httpRequest, IProgressDataManager progressDataManager,
         [FromQuery] string? batchName, ICommandHandler<RunBatchCommand, bool> handler,
         [FromQuery] int newPartsCreateLimit = 0, [FromQuery] int progressDelaySeconds = 1,
         [FromQuery] ECrawlMode crawlMode = ECrawlMode.CollectTexts, CancellationToken cancellationToken = default)
@@ -65,7 +65,7 @@ public static class CrawlerEndpoints
     }
 
     // POST api/v1/crawler/runtask
-    private static async Task<IResult> RunTask(HttpRequest httpRequest, IProgressDataManager progressDataManager,
+    internal static async Task<IResult> RunTask(HttpRequest httpRequest, IProgressDataManager progressDataManager,
         [FromBody] RunTaskRequest request, ICommandHandler<RunTaskCommand, bool> handler,
         CancellationToken cancellationToken = default)
     {
@@ -82,7 +82,7 @@ public static class CrawlerEndpoints
     }
 
     // POST api/v1/crawler/testonepage
-    private static async Task<IResult> TestOnePage(HttpRequest httpRequest, IProgressDataManager progressDataManager,
+    internal static async Task<IResult> TestOnePage(HttpRequest httpRequest, IProgressDataManager progressDataManager,
         [FromBody] TestOnePageRequest request, ICommandHandler<TestOnePageCommand, bool> handler,
         CancellationToken cancellationToken = default)
     {
@@ -100,7 +100,7 @@ public static class CrawlerEndpoints
     }
 
     // GET api/v1/crawler/precheck
-    private static Task<IResult> PreCheck(IServiceScopeFactory scopeFactory, [FromQuery] string batchName,
+    internal static Task<IResult> PreCheck(IServiceScopeFactory scopeFactory, [FromQuery] string batchName,
         [FromQuery] string? url)
     {
         // ReSharper disable once using

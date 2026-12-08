@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -310,19 +309,8 @@ public sealed class BatchPartRunner
 
     private static DateTime? GetPageLastModified(HttpResponseMessage response)
     {
-        if (!response.Headers.TryGetValues("Last-Modified", out IEnumerable<string>? values))
-        {
-            return null;
-        }
-
-        string? lastModifiedStr = values.FirstOrDefault();
-        if (DateTime.TryParse(lastModifiedStr, CultureInfo.InvariantCulture, DateTimeStyles.None,
-                out DateTime lastModified))
-        {
-            return lastModified;
-        }
-
-        return null;
+        //Last-Modified შიგთავსის სათაურია: HttpClient მას response.Content.Headers-ში ინახავს და არა response.Headers-ში
+        return response.Content.Headers.LastModified?.LocalDateTime;
     }
 
     private void AnalyzeAsRobotsText(ICrawlerRepository crawlerRepository, string content, int fromUrlPageId,
@@ -526,7 +514,7 @@ public sealed class BatchPartRunner
         _urlGraphDeDuplicator.CopyToRepository();
     }
 
-    private void TrySaveTerm(ICrawlerRepository crawlerRepository, ETermType termType, string? termContext,
+    internal void TrySaveTerm(ICrawlerRepository crawlerRepository, ETermType termType, string? termContext,
         int termUrlId, int termBatchPartId, int position)
     {
         try
@@ -703,10 +691,8 @@ public sealed class BatchPartRunner
 
                 _urlGraphDeDuplicator.AddUrlGraph(fromUrlPageId, urlData.Url, batchPartId);
 
-                if (isAllowed && urlData.Url != null)
-                {
-                    _procData.AddUrl(urlData.Url);
-                }
+                //აკრძალული ბმულიც ქეშირდება: შენახვამდე ის ბაზაში არ ჩანს და მეორედ ნახვისას ხელახლა დაემატებოდა
+                _procData.AddUrl(urlData.Url);
             }
             else
             {
@@ -886,10 +872,9 @@ public sealed class BatchPartRunner
 
         int urlHashCode = checkedUrlResult.AbsoluteUri.GetDeterministicHashCode();
 
-        UrlModel? url = _procData.GetUrlByHashCode(urlHashCode);
+        UrlModel? url = _procData.GetUrlByName(checkedUrlResult.AbsoluteUri);
 
-        if ((url is null || url.UrlName != checkedUrlResult.AbsoluteUri) && hostModel.HostId != 0 &&
-            extensionModel.ExtId != 0 && schemeModel.SchId != 0)
+        if (url is null && hostModel.HostId != 0 && extensionModel.ExtId != 0 && schemeModel.SchId != 0)
         {
             url = crawlerRepository.GetUrl(hostModel.HostId, extensionModel.ExtId, schemeModel.SchId, urlHashCode,
                 checkedUrlResult.AbsoluteUri);

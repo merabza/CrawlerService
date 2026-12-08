@@ -26,15 +26,17 @@ public sealed class ProcData // : IDisposable
     private readonly Lock _stateIdLock = new();
     private readonly Dictionary<string, Term> _termCache = new();
     private readonly Dictionary<string, TermType> _termTypesCache = new();
-    private readonly Dictionary<int, UrlModel> _urlCache = new();
+    //გასაღები: ბმულის სრული სახელი. ჰეშ-კოდი გასაღებად არ ვარგა: ერთნაირი ჰეშ-კოდის მქონე ორი ბმული
+    //ერთმანეთს ჩაანაცვლებდა, შენახვამდე კი ქეშში დაკარგული ბმული ბაზაშიც არ ჩანს
+    private readonly Dictionary<string, UrlModel> _urlCache = new();
 
     //private readonly Queue<UrlModel> _urlsQueue = new();
 
     private int _lastStateId;
 
-    public UrlModel? GetUrlByHashCode(int hashCode)
+    public UrlModel? GetUrlByName(string urName)
     {
-        return _urlCache.GetValueOrDefault(hashCode);
+        return _urlCache.GetValueOrDefault(urName);
     }
 
     public bool NeedsToReduceCache()
@@ -119,9 +121,9 @@ public sealed class ProcData // : IDisposable
 
     public void AddUrl(UrlModel url)
     {
-        if (!_urlCache.TryAdd(url.UrlHashCode, url))
+        if (!_urlCache.TryAdd(url.UrlName, url))
         {
-            _urlCache[url.UrlHashCode] = url;
+            _urlCache[url.UrlName] = url;
         }
     }
 

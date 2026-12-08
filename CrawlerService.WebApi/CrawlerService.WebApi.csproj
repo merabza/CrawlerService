@@ -16,4 +16,8 @@
     <PackageReference Include="SystemTools.ReCounterAbstraction" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrawlerService.WebApi.Tests" />
+  </ItemGroup>
+
 </Project>

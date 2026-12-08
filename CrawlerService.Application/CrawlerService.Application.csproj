@@ -19,5 +19,8 @@
     <PackageReference Include="SystemTools.ReCounterAbstraction" />
     <PackageReference Include="SystemTools.SystemToolsShared" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CrawlerService.Application.Tests" />
+  </ItemGroup>
 
 </Project>
