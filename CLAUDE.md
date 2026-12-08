@@ -26,7 +26,7 @@ dotnet run --project CrawlerService     # dev server, listens on http://*:5028 (
 ```
 
 - .NET 10 (`net10.0`), SQL Server, `ImplicitUsings` disabled, `Nullable` enabled.
-- There are no test projects; verification = clean build (analyzers are strict, see below).
+- Tests (xUnit + Moq): `CrawlerService.Application.Tests` and `CrawlerService.WebApi.Tests`; repository tests run the real `CrawlerDbContext` on in-memory SQLite. Verification = clean build (analyzers are strict, see below) + `dotnet test CrawlerService.slnx`; after a contract change also `dotnet test ..\CrawlerServiceShared\CrawlerServiceShared.slnx`.
 - **All warnings are errors** (`TreatWarningsAsErrors`, `AnalysisMode=All`, SonarAnalyzer in every project via `Directory.Build.props`). Rules that have actually broken builds here: CA1849 (no sync-over-async in async methods — `CommitAsync()`, not `Commit()`) and CA1873 (wrap log calls with computed arguments in `logger.IsEnabled(...)` checks).
 - **MSB3027 (file locked) at the bin-copy stage means the app is running** (the CrawlerService dev server or the CrawlerConsole client). The compile itself succeeded. Either stop the app or verify compile-only with `-p:OutputPath=<scratch dir>`; do not kill the user's running app without asking.
 - NuGet versions are centrally managed in `Directory.Packages.props` (`ManagePackageVersionsCentrally`).
