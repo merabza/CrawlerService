@@ -43,7 +43,7 @@ public sealed partial class ParseOnePageState // : State
         var htmlDoc = new HtmlDocument();
         htmlDoc.LoadHtml(_content);
 
-        HtmlNode? nodeHtml = htmlDoc.DocumentNode.ChildNodes.FirstOrDefault(s => s.Name == "html");
+        HtmlNode? nodeHtml = GetHtmlNode(htmlDoc.DocumentNode);
         if (nodeHtml == null)
         {
             return;
@@ -83,6 +83,19 @@ public sealed partial class ParseOnePageState // : State
         //რადგან ზოგ შემთხვევაში ვერ ხვდება პარაგრაფების საზღვრებს და
         //შედეგად მიიღება რამდენიმე სიტყვა ერთად გადაბმული
         //ParseParagraphs(htmlDoc.DocumentNode.InnerText);
+    }
+
+    //HTML5 html ტეგის გამოტოვების უფლებას იძლევა (მაგალითად https://top.ge/ იწყება <!DOCTYPE html><head>-ით).
+    //ასეთ დოკუმენტში head და body ზედა დონეზეა და html კვანძის როლს თავად დოკუმენტი ასრულებს
+    private static HtmlNode? GetHtmlNode(HtmlNode documentNode)
+    {
+        HtmlNode? nodeHtml = documentNode.ChildNodes.FirstOrDefault(s => s.Name == "html");
+        if (nodeHtml is not null)
+        {
+            return nodeHtml;
+        }
+
+        return documentNode.ChildNodes.Any(s => s.Name is "head" or "body") ? documentNode : null;
     }
 
     private static string ExtractText(HtmlNode htmlDocDocumentNode)

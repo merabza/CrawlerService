@@ -89,6 +89,59 @@ public sealed class ParseOnePageStateTests
     }
 
     [Fact]
+    public void Execute_DocumentWithoutHtmlTag_ExtractsLinks()
+    {
+        // Arrange
+        string[] expected = [RelativeLinkResolvedAgainstPage];
+
+        // Act
+        ParseOnePageState state = Parse(HtmlWithoutHtmlTag("<title>სათაური</title>", RelativeLinkBody));
+
+        // Assert
+        Assert.Equal(expected, state.ListOfUris);
+    }
+
+    [Fact]
+    public void Execute_DocumentWithoutHtmlTag_ExtractsWords()
+    {
+        // Arrange
+        string[] expected = [StatementStart, Word("ერთი"), Word("ორი"), StatementFinish];
+
+        // Act
+        ParseOnePageState state = Parse(HtmlWithoutHtmlTag(string.Empty, "<p>ერთი ორი</p>"));
+
+        // Assert
+        Assert.Equal(expected, Terms(state));
+    }
+
+    [Fact]
+    public void Execute_DocumentWithoutHtmlTag_ReadsBaseHrefFromHead()
+    {
+        // Arrange
+        string[] expected = ["https://base.org/x/rel.html"];
+
+        // Act
+        ParseOnePageState state =
+            Parse(HtmlWithoutHtmlTag("<base href=\"https://base.org/x/\">", RelativeLinkBody));
+
+        // Assert
+        Assert.Equal(expected, state.ListOfUris);
+    }
+
+    [Fact]
+    public void Execute_BodyWithoutHtmlAndHeadTags_ExtractsLinks()
+    {
+        // Arrange
+        string[] expected = [RelativeLinkResolvedAgainstPage];
+
+        // Act
+        ParseOnePageState state = Parse("<!DOCTYPE html><body>" + RelativeLinkBody + "</body>");
+
+        // Assert
+        Assert.Equal(expected, state.ListOfUris);
+    }
+
+    [Fact]
     public void Execute_RelativeBaseHref_ResolvesBaseHrefAgainstPageUrl()
     {
         // Arrange
@@ -693,6 +746,12 @@ public sealed class ParseOnePageStateTests
     private static string Html(string head, string body)
     {
         return "<html><head>" + head + "</head><body>" + body + "</body></html>";
+    }
+
+    //HTML5 allows omitting the html start tag; the page of https://top.ge/ is built like this
+    private static string HtmlWithoutHtmlTag(string head, string body)
+    {
+        return "<!DOCTYPE html>\n<head>" + head + "</head>\n<body>" + body + "</body>\n</html>";
     }
 
     private static string Link(string href)
