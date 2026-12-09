@@ -85,6 +85,63 @@ public sealed partial class BatchPartRunnerTests
     }
 
     [Fact]
+    public void TrySaveUrl_NonAsciiAddressLongerThanColumnWhenEscaped_ReturnsNullWithoutSaving()
+    {
+        string longUrl = NonAsciiUrlOfEscapedLength(UrlModelConstants.UrlNameLength + 1);
+
+        UrlModel? url = _ctx.CreateRunner().TrySaveUrl(_ctx.Repository.Object, longUrl, 0, BatchPartId);
+
+        Assert.Null(url);
+        Assert.Empty(_ctx.Repository.AddedUrls);
+    }
+
+    [Fact]
+    public void TrySaveUrl_NonAsciiAddressFillingColumnWhenEscaped_SavesIt()
+    {
+        string longUrl = NonAsciiUrlOfEscapedLength(UrlModelConstants.UrlNameLength);
+
+        UrlModel? url = _ctx.CreateRunner().TrySaveUrl(_ctx.Repository.Object, longUrl, 0, BatchPartId);
+
+        Assert.Equal(UrlModelConstants.UrlNameLength, url?.UrlName.Length);
+    }
+
+    [Fact]
+    public void TrySaveUrl_AsciiAddressLongerThanColumn_ReturnsNullInsteadOfTruncating()
+    {
+        string longUrl = "https://example.ge/" + new string('a', UrlModelConstants.UrlNameLength);
+
+        UrlModel? url = _ctx.CreateRunner().TrySaveUrl(_ctx.Repository.Object, longUrl, 0, BatchPartId);
+
+        Assert.Null(url);
+        Assert.Empty(_ctx.Repository.AddedUrls);
+    }
+
+    //decoding would turn these into other addresses: "+" into a space, %2F into a new path segment,
+    //%3F into a query, %26 into a new parameter, %2B into a space, and non-UTF-8 bytes into U+FFFD
+    [Theory]
+    [InlineData("https://example.ge/c++/page.html")]
+    [InlineData("https://example.ge/a%2Fb.html")]
+    [InlineData("https://example.ge/a%3Fb.html")]
+    [InlineData("https://example.ge/search?q=a%26b&x=1")]
+    [InlineData("https://example.ge/search?q=1%2B1")]
+    [InlineData("https://example.ge/%D7%E0.html")]
+    public void TrySaveUrl_AddressThatDecodingWouldChange_IsSavedUnchanged(string address)
+    {
+        UrlModel? url = _ctx.CreateRunner().TrySaveUrl(_ctx.Repository.Object, address, 0, BatchPartId);
+
+        Assert.Equal(address, url?.UrlName);
+    }
+
+    [Fact]
+    public void TrySaveUrl_LowercaseEscapes_AreSavedUppercase()
+    {
+        UrlModel? url = _ctx.CreateRunner()
+            .TrySaveUrl(_ctx.Repository.Object, "https://example.ge/%e1%83%90.html", 0, BatchPartId);
+
+        Assert.Equal("https://example.ge/%E1%83%90.html", url?.UrlName);
+    }
+
+    [Fact]
     public void TrySaveUrl_SiteMapFlag_IsSavedOnNewUrl()
     {
         UrlModel? url = _ctx.CreateRunner().TrySaveUrl(_ctx.Repository.Object, SiteMapUrl, 0, BatchPartId, true);
@@ -400,5 +457,17 @@ public sealed partial class BatchPartRunnerTests
     {
         _ctx.Repository.Mock.Verify(r => r.UrlGraphEntryExists(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),
             Times.Never);
+    }
+
+    //unescaped, the address is far shorter than the UrlName column: escaping turns each Georgian letter
+    //into 9 characters ("ა" -> "%E1%83%90")
+    private static string NonAsciiUrlOfEscapedLength(int escapedLength)
+    {
+        const string prefix = "https://example.ge/";
+        const int georgianLettersCount = 200;
+        const int escapedGeorgianLetterLength = 9;
+
+        return prefix + new string('ა', georgianLettersCount) + new string('a',
+            escapedLength - prefix.Length - georgianLettersCount * escapedGeorgianLetterLength);
     }
 }

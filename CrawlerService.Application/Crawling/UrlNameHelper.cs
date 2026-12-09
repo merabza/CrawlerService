@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Web;
 using CrawlerService.Application.Repositories;
 using CrawlerService.Application.RobotsTxt;
 using CrawlerServiceRoot.Domain.ExtensionModels;
@@ -85,13 +84,14 @@ public static class UrlNameHelper
     //რომ pre-check-ისა და გაშვების დროს URL-ის რეზოლუცია ემთხვეოდეს.
     internal static Uri? ToCheckedUrlName(string rawUrl)
     {
+        //ბაზაში AbsoluteUri ინახება. ის უკვე ნორმალიზებულია: ASCII-ს გარეთა სიმბოლოები კოდირდება, კოდები
+        //დიდი ასოებით იწერება (ა, %e1%83%90 და %E1%83%90 სამივე %E1%83%90 ხდება), ზედმეტად კოდირებული ASCII
+        //ასოები კი იხსნება. სრული დეკოდირება აქ არ ვარგა: "+", %2F, %3F, %26, %2B და არა-UTF-8 კოდები
+        //დეკოდირებით მნიშვნელობას იცვლის და ბმული სხვა მისამართად იქცევა
         Uri? uri = UriFactory.GetUri(rawUrl);
-        if (uri is null)
-        {
-            return null;
-        }
 
-        string? checkedUrName = HttpUtility.UrlDecode(uri.AbsoluteUri).Truncate(UrlModelConstants.UrlNameLength);
-        return string.IsNullOrWhiteSpace(checkedUrName) ? null : new Uri(checkedUrName);
+        //ქართული ასო კოდირებით 9 სიმბოლოა (%E1%83%XX), ამიტომ სვეტზე გრძელი ბმული გამოტოვდეს:
+        //მისი შენახვის მცდელობა SaveChanges-ს ჩაშლიდა და ქრაულინგს გააჩერებდა
+        return uri is null || uri.AbsoluteUri.Length > UrlModelConstants.UrlNameLength ? null : uri;
     }
 }
