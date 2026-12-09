@@ -7,7 +7,6 @@
   <ItemGroup>
     <ProjectReference Include="..\CrawlerService.Application\CrawlerService.Application.csproj" />
     <ProjectReference Include="..\CrawlerService.WebApi\CrawlerService.WebApi.csproj" />
-    <ProjectReference Include="..\..\CrawlerServiceRoot\CrawlerServiceRoot.Application.Abstractions\CrawlerServiceRoot.Application.Abstractions.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -16,6 +15,7 @@
 
   <ItemGroup>
     <PackageReference Include="CrawlerServiceDbPart.Db" />
+    <PackageReference Include="CrawlerServiceRoot.Application.Abstractions" />
     <PackageReference Include="Figgle.Fonts" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
