@@ -4,10 +4,10 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="CrawlerServiceDbPart.Db" Version="0.0.9839.31287" />
-    <PackageVersion Include="CrawlerServiceRoot.Application.Abstractions" Version="0.0.9839.31277" />
-    <PackageVersion Include="CrawlerServiceRoot.Domain" Version="0.0.9839.31277" />
-    <PackageVersion Include="CrawlerServiceShared.Contracts" Version="1.0.9839.31295" />
+    <PackageVersion Include="CrawlerServiceDbPart.Db" Version="0.0.9840.38433" />
+    <PackageVersion Include="CrawlerServiceRoot.Application.Abstractions" Version="0.0.9840.38422" />
+    <PackageVersion Include="CrawlerServiceRoot.Domain" Version="0.0.9840.38422" />
+    <PackageVersion Include="CrawlerServiceShared.Contracts" Version="1.0.9840.38443" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.0" />
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
     <PackageVersion Include="Figgle.Fonts" Version="0.6.6" />
@@ -27,12 +27,12 @@
     <PackageVersion Include="SystemTools.DependencyInjection" Version="1.0.9839.31113" />
     <PackageVersion Include="SystemTools.ReCounterAbstraction" Version="1.0.9839.31113" />
     <PackageVersion Include="SystemTools.SystemToolsShared" Version="1.0.9839.31113" />
-    <PackageVersion Include="WebSystemTools.ApiExceptionHandler" Version="1.0.9839.34026" />
-    <PackageVersion Include="WebSystemTools.ApiKeyIdentity" Version="1.0.9839.34026" />
-    <PackageVersion Include="WebSystemTools.SerilogLogger" Version="1.0.9839.34026" />
-    <PackageVersion Include="WebSystemTools.SignalRRecounterMessages" Version="1.0.9839.34026" />
-    <PackageVersion Include="WebSystemTools.SwaggerTools" Version="1.0.9839.34026" />
-    <PackageVersion Include="WebSystemTools.TestToolsApi" Version="1.0.9839.34026" />
-    <PackageVersion Include="WebSystemTools.WindowsServiceTools" Version="1.0.9839.34026" />
+    <PackageVersion Include="WebSystemTools.ApiExceptionHandler" Version="1.0.9840.38797" />
+    <PackageVersion Include="WebSystemTools.ApiKeyIdentity" Version="1.0.9840.38797" />
+    <PackageVersion Include="WebSystemTools.SerilogLogger" Version="1.0.9840.38797" />
+    <PackageVersion Include="WebSystemTools.SignalRRecounterMessages" Version="1.0.9840.38797" />
+    <PackageVersion Include="WebSystemTools.SwaggerTools" Version="1.0.9840.38797" />
+    <PackageVersion Include="WebSystemTools.TestToolsApi" Version="1.0.9840.38797" />
+    <PackageVersion Include="WebSystemTools.WindowsServiceTools" Version="1.0.9840.38797" />
   </ItemGroup>
 </Project>
