@@ -28,10 +28,11 @@ internal sealed partial class PageQualityAnalyzer
     //ელემენტები, რომელთა ტექსტიც ითვლება, მაგრამ შინაარსად არასოდეს ჩაითვლება
     private static readonly HashSet<string> BoilerplateElements = ["nav", "header", "footer", "aside", "form", "menu"];
 
-    private static readonly HashSet<string> BoilerplateRoles = new(StringComparer.OrdinalIgnoreCase)
-    {
+    private static readonly HashSet<string> BoilerplateRoles =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "navigation", "banner", "contentinfo", "complementary", "menu", "menubar", "search"
-    };
+    ];
 
     //ელემენტები, რომლებიც ტექსტის ბლოკის საზღვარს ქმნიან
     private static readonly HashSet<string> BlockElements =
@@ -44,7 +45,7 @@ internal sealed partial class PageQualityAnalyzer
     private readonly string _alphabet;
     private readonly StringBuilder _blockLinkText = new();
     private readonly StringBuilder _blockText = new();
-    private readonly HashSet<string> _contentUniqueWords = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _contentUniqueWords = [with(StringComparer.Ordinal)];
     private readonly Regex _sentenceFinisherRegex;
     private int _boilerplateDepth;
     private int _contentSentencesCount;
