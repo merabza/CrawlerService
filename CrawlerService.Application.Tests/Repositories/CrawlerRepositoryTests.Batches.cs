@@ -381,12 +381,9 @@ public sealed partial class CrawlerRepositoryTests
         UrlModel url = SeedUrlInFolder("/news/a", data.Host, data.Extension, data.Scheme, child);
         UrlModel otherHostUrl = SeedUrlInFolder("/b", data.OtherBatchHost, data.Extension, data.Scheme,
             otherHostFolder);
-        url.TotalWordsCount = 30;
-        url.LinkWordsCount = 4;
-        url.ContentWordsCount = 20;
-        url.ContentUniqueWordsCount = 15;
-        url.ContentSentencesCount = 2;
-        _context.SaveChanges();
+        _context.Urls.Where(u => u.UrlId == url.UrlId).ExecuteUpdate(s => s.SetProperty(p => p.TotalWordsCount, 30)
+            .SetProperty(p => p.LinkWordsCount, 4).SetProperty(p => p.ContentWordsCount, 20)
+            .SetProperty(p => p.ContentUniqueWordsCount, 15).SetProperty(p => p.ContentSentencesCount, 2));
 
         _repository.DeletePseudoFoldersByHostIds([data.Host.HostId]);
 

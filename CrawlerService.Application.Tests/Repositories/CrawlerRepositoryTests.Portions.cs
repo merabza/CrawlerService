@@ -90,6 +90,64 @@ public sealed partial class CrawlerRepositoryTests
         Assert.Equal(expected, result.Select(u => u.UrlId));
     }
 
+    [Fact]
+    public void GetOnePortionUrlsByWordsRating_RatedHost_GoesBeforeLargerFolderOfUnratedHost()
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        HostModel unratedHost = SeedHost("unrated.com");
+        HostModel ratedHost = SeedHost("rated.com");
+        PseudoFolder largeFolder = SeedPseudoFolder("/large/", unratedHost, data.Scheme, 500);
+        UrlModel inLargeFolder = SeedUrlInFolder("/large/page", unratedHost, data.Extension, data.Scheme, largeFolder);
+        SeedAnalysedPage(data, ratedHost, "/good", 200, 10, 100);
+        UrlModel ofRatedHost = SeedUrl("/page", ratedHost, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+
+        List<int> expected = [ofRatedHost.UrlId, inLargeFolder.UrlId];
+        Assert.Equal(expected, result.Select(u => u.UrlId));
+    }
+
+    [Fact]
+    public void GetOnePortionUrlsByWordsRating_RatedHosts_OrdersBySumOfGoodPageWordsDescending()
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        HostModel oneBigPageHost = SeedHost("one.com");
+        HostModel twoPagesHost = SeedHost("two.com");
+        SeedAnalysedPage(data, oneBigPageHost, "/big", 250, 10, 100);
+        SeedAnalysedPage(data, twoPagesHost, "/first", 150, 5, 45);
+        SeedAnalysedPage(data, twoPagesHost, "/second", 150, 5, 45);
+        UrlModel ofOneBigPageHost = SeedUrl("/page", oneBigPageHost, data.Extension, data.Scheme, true);
+        UrlModel ofTwoPagesHost = SeedUrl("/page", twoPagesHost, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+
+        List<int> expected = [ofTwoPagesHost.UrlId, ofOneBigPageHost.UrlId];
+        Assert.Equal(expected, result.Select(u => u.UrlId));
+    }
+
+    //each bad page misses one of the good page thresholds by one
+    [Theory]
+    [InlineData(149, 5, 149)]
+    [InlineData(1000, 4, 1000)]
+    [InlineData(1000, 50, 299)]
+    public void GetOnePortionUrlsByWordsRating_HostWithOnlyBadPages_IsNotRated(int contentWords,
+        int contentSentences, int contentUniqueWords)
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        HostModel goodHost = SeedHost("good.com");
+        HostModel badHost = SeedHost("bad.com");
+        SeedAnalysedPage(data, goodHost, "/good", 150, 5, 45);
+        SeedAnalysedPage(data, badHost, "/bad", contentWords, contentSentences, contentUniqueWords);
+        PseudoFolder badHostFolder = SeedPseudoFolder("/folder/", badHost, data.Scheme, 500);
+        UrlModel ofBadHost = SeedUrlInFolder("/folder/page", badHost, data.Extension, data.Scheme, badHostFolder);
+        UrlModel ofGoodHost = SeedUrl("/page", goodHost, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+
+        List<int> expected = [ofGoodHost.UrlId, ofBadHost.UrlId];
+        Assert.Equal(expected, result.Select(u => u.UrlId));
+    }
+
     [Theory]
     [InlineData("news.ge")]
     [InlineData("news.გე")]
@@ -184,5 +242,24 @@ public sealed partial class CrawlerRepositoryTests
             Part = part,
             OtherPartOfBatch = otherPartOfBatch
         };
+    }
+
+    //a page of the host already analysed in the part: it rates the host, but is not in the portion itself
+    private void SeedAnalysedPage(TwoBatchesData data, HostModel host, string urlName, int contentWords,
+        int contentSentences, int contentUniqueWords)
+    {
+        UrlModel url = Seed(new UrlModel
+        {
+            UrlName = urlName,
+            UrlHashCode = urlName.Length,
+            HostId = host.HostId,
+            ExtensionId = data.Extension.ExtId,
+            SchemeId = data.Scheme.SchId,
+            IsAllowed = true,
+            ContentWordsCount = contentWords,
+            ContentSentencesCount = contentSentences,
+            ContentUniqueWordsCount = contentUniqueWords
+        });
+        SeedContentAnalysis(data.Part, url);
     }
 }

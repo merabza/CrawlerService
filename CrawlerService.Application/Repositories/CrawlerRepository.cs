@@ -33,6 +33,12 @@ public sealed class CrawlerRepository : ICrawlerRepository
     private const string GeDomainSuffix = ".ge";
     private const string GeIdnDomainSuffix = ".გე";
     private const string GeIdnAsciiDomainSuffix = ".xn--node";
+
+    //კარგი გვერდი (კორპუსისთვის გამოსადეგი ტექსტით): მინიმუმ ამდენი ქართული სიტყვა და წინადადება შინაარსის
+    //ბლოკებში, განსხვავებული სიტყვების წილი კი მინიმუმ ამდენი პროცენტი (ტექსტი ერთი და იგივე სიტყვების გამეორება არ არის)
+    internal const int GoodPageMinContentWords = 150;
+    internal const int GoodPageMinContentSentences = 5;
+    internal const int GoodPageMinUniqueWordsPercent = 30;
     private readonly ICrawlerServiceApplicationDbContext _context;
     private readonly ILogger<CrawlerRepository> _logger;
 
@@ -462,7 +468,8 @@ public sealed class CrawlerRepository : ICrawlerRepository
     }
 
     //სიტყვების დათვლის რეჟიმის პორცია: ნებისმიერი საიტის ჯერ გაუანალიზებელი ბმულები (აკრძალული ჰოსტების,
-    //სქემების და გაფართოებების გარდა), დალაგებული იმ ფსევდოფოლდერში ნაპოვნი სიტყვების რაოდენობის კლებით,
+    //სქემების და გაფართოებების გარდა), დალაგებული ჯერ ჰოსტის რეიტინგის (ჰოსტის კარგ გვერდებზე შინაარსის
+    //ქართული სიტყვების ჯამის) კლებით, შემდეგ იმ ფსევდოფოლდერში ნაპოვნი სიტყვების რაოდენობის კლებით,
     //რომელშიც ბმული დევს. თანაბარ რეიტინგში .ge დომენები წინ დგება
     public List<UrlModel> GetOnePortionUrlsByWordsRating(int batchPartId, int maxCount)
     {
@@ -474,7 +481,14 @@ public sealed class CrawlerRepository : ICrawlerRepository
                 from g in gj.DefaultIfEmpty()
                 where g == null && u.IsAllowed && !u.HostNavigation.HostProhibited &&
                       !u.SchemeNavigation.SchProhibited && !u.ExtensionNavigation.ExtProhibited
-                orderby u.PseudoFolderNavigation == null ? 0L : u.PseudoFolderNavigation.WordsCount descending,
+                let hostRating = _context.Urls
+                    .Where(r => r.HostId == u.HostId && r.ContentWordsCount >= GoodPageMinContentWords &&
+                                r.ContentSentencesCount >= GoodPageMinContentSentences &&
+                                r.ContentUniqueWordsCount * 100 >=
+                                r.ContentWordsCount * GoodPageMinUniqueWordsPercent)
+                    .Sum(r => (long?)r.ContentWordsCount) ?? 0L
+                orderby hostRating descending,
+                    u.PseudoFolderNavigation == null ? 0L : u.PseudoFolderNavigation.WordsCount descending,
                     u.HostNavigation.HostName.EndsWith(GeDomainSuffix) ||
                     u.HostNavigation.HostName.EndsWith(GeIdnDomainSuffix) ||
                     u.HostNavigation.HostName.EndsWith(GeIdnAsciiDomainSuffix) descending,
