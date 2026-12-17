@@ -381,6 +381,12 @@ public sealed partial class CrawlerRepositoryTests
         UrlModel url = SeedUrlInFolder("/news/a", data.Host, data.Extension, data.Scheme, child);
         UrlModel otherHostUrl = SeedUrlInFolder("/b", data.OtherBatchHost, data.Extension, data.Scheme,
             otherHostFolder);
+        url.TotalWordsCount = 30;
+        url.LinkWordsCount = 4;
+        url.ContentWordsCount = 20;
+        url.ContentUniqueWordsCount = 15;
+        url.ContentSentencesCount = 2;
+        _context.SaveChanges();
 
         _repository.DeletePseudoFoldersByHostIds([data.Host.HostId]);
 
@@ -388,6 +394,9 @@ public sealed partial class CrawlerRepositoryTests
         UrlModel storedUrl = _context.Urls.AsNoTracking().Single(u => u.UrlId == url.UrlId);
         Assert.Null(storedUrl.PseudoFolderId);
         Assert.Null(storedUrl.WordsCount);
+        Assert.Equal((null, null, null, null, null),
+            (storedUrl.TotalWordsCount, storedUrl.LinkWordsCount, storedUrl.ContentWordsCount,
+                storedUrl.ContentUniqueWordsCount, storedUrl.ContentSentencesCount));
         UrlModel storedOtherHostUrl = _context.Urls.AsNoTracking().Single(u => u.UrlId == otherHostUrl.UrlId);
         Assert.Equal(otherHostFolder.PfId, storedOtherHostUrl.PseudoFolderId);
         Assert.Equal(5, storedOtherHostUrl.WordsCount);

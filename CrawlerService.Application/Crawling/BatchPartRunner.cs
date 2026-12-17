@@ -400,6 +400,11 @@ public sealed class BatchPartRunner
                 parseOnePageState.UriTerms.Count(uriTerm => uriTerm.TermType == ETermType.Word));
         }
 
+        if (parseOnePageState.QualityMetrics is not null)
+        {
+            SavePageQualityMetrics(url, parseOnePageState.QualityMetrics);
+        }
+
         _urlGraphDeDuplicator.CopyToRepository();
     }
 
@@ -598,6 +603,15 @@ public sealed class BatchPartRunner
             pseudoFolder.WordsCount += wordsDelta;
             pseudoFolder.PagesCount += pagesDelta;
         }
+    }
+
+    private static void SavePageQualityMetrics(UrlModel url, PageQualityMetrics metrics)
+    {
+        url.TotalWordsCount = metrics.TotalWordsCount;
+        url.LinkWordsCount = metrics.LinkWordsCount;
+        url.ContentWordsCount = metrics.ContentWordsCount;
+        url.ContentUniqueWordsCount = metrics.ContentUniqueWordsCount;
+        url.ContentSentencesCount = metrics.ContentSentencesCount;
     }
 
     private List<PseudoFolder> GetUrlPseudoFolders(ICrawlerRepository crawlerRepository, UrlModel url)

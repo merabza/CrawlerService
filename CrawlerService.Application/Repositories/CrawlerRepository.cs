@@ -684,7 +684,11 @@ public sealed class CrawlerRepository : ICrawlerRepository
         //ფსევდოფოლდერების რეიტინგი წაშლილი ბმულების სიტყვებსაც შეიცავს, ამიტომ ამ ჰოსტების ფოლდერები იშლება,
         //დარჩენილ ბმულებს კი ფოლდერი და სიტყვების რაოდენობა ნულდება — შემდეგი ანალიზისას თავიდან დაითვლება
         _context.Urls.Where(w => hostIds.Contains(w.HostId)).ExecuteUpdate(s =>
-            s.SetProperty(p => p.PseudoFolderId, (int?)null).SetProperty(p => p.WordsCount, (int?)null));
+            s.SetProperty(p => p.PseudoFolderId, (int?)null).SetProperty(p => p.WordsCount, (int?)null)
+                .SetProperty(p => p.TotalWordsCount, (int?)null).SetProperty(p => p.LinkWordsCount, (int?)null)
+                .SetProperty(p => p.ContentWordsCount, (int?)null)
+                .SetProperty(p => p.ContentUniqueWordsCount, (int?)null)
+                .SetProperty(p => p.ContentSentencesCount, (int?)null));
         _context.PseudoFolders.Where(w => hostIds.Contains(w.HostId)).ExecuteDelete();
     }
 

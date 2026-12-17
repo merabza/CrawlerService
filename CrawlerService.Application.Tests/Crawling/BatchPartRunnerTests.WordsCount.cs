@@ -130,6 +130,8 @@ public sealed partial class BatchPartRunnerTests
         await RunPortionAsync(ECrawlMode.CollectTexts, page);
 
         Assert.Null(page.WordsCount);
+        Assert.Null(page.TotalWordsCount);
+        Assert.Null(page.ContentWordsCount);
         Assert.Empty(_ctx.Repository.AddedPseudoFolders);
     }
 
@@ -146,6 +148,25 @@ public sealed partial class BatchPartRunnerTests
 
         Assert.Equal(PageWordsCount, page.WordsCount);
         Assert.Empty(_ctx.Repository.AddedPseudoFolders);
+    }
+
+    [Theory]
+    [InlineData(ECrawlMode.CollectTexts)]
+    [InlineData(ECrawlMode.CountWords)]
+    public async Task RunBatchPart_HtmlPage_SavesQualityMetricsOnUrl(ECrawlMode crawlMode)
+    {
+        AllowAllRobotsInBase();
+        UrlModel page = SavedPage();
+        string paragraph = string.Join(' ', Enumerable.Repeat($"{FirstWord} {SecondWord}", 10));
+        _ctx.Http.Respond(PageUrl,
+            () => FakeResponses.Ok(
+                $"<html><body><nav><a href=\"/\">{FirstWord}</a></nav><p>{paragraph}.</p></body></html>"));
+
+        await RunPortionAsync(crawlMode, page);
+
+        Assert.Equal((21, 1, 20, 2, 1),
+            (page.TotalWordsCount, page.LinkWordsCount, page.ContentWordsCount, page.ContentUniqueWordsCount,
+                page.ContentSentencesCount));
     }
 
     private PseudoFolder SaveRootFolder(long wordsCount, int pagesCount)

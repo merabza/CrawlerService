@@ -36,6 +36,9 @@ public sealed partial class ParseOnePageState // : State
     //შიგთავსი html დოკუმენტად გაანალიზდა (თუ html კვანძი ან მისამართი ვერ დადგინდა, ანალიზი არ ხდება)
     public bool IsHtmlDocumentParsed { get; private set; }
 
+    //გვერდის ხარისხის მეტრიკები (null, თუ შიგთავსი html დოკუმენტად ვერ გაანალიზდა)
+    public PageQualityMetrics? QualityMetrics { get; private set; }
+
     public void Execute()
     {
         _currentUri = UriFactory.GetUri(_url.UrlName);
@@ -73,6 +76,8 @@ public sealed partial class ParseOnePageState // : State
         }
 
         IsHtmlDocumentParsed = true;
+
+        QualityMetrics = PageQualityAnalyzer.Analyze(nodeHtml, _par);
 
         ExtractAllLinks(htmlDoc.DocumentNode);
 

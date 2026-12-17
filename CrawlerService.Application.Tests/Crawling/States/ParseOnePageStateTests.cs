@@ -37,6 +37,7 @@ public sealed class ParseOnePageStateTests
         Assert.False(state.IsHtmlDocumentParsed);
         Assert.Empty(state.ListOfUris);
         Assert.Empty(state.UriTerms);
+        Assert.Null(state.QualityMetrics);
     }
 
     [Fact]
@@ -47,6 +48,16 @@ public sealed class ParseOnePageStateTests
 
         // Assert
         Assert.True(state.IsHtmlDocumentParsed);
+    }
+
+    [Fact]
+    public void Execute_HtmlDocument_ComputesQualityMetricsFromBody()
+    {
+        // Act
+        ParseOnePageState state = Parse(Html("<title>სათაური</title>", "<p>ქართული ტექსტი</p>" + Link("/a.html")));
+
+        // Assert
+        Assert.Equal(new PageQualityMetrics(3, 1, 0, 0, 0), state.QualityMetrics);
     }
 
     [Fact]
