@@ -176,6 +176,19 @@ public sealed partial class BatchPartRunnerTests
     }
 
     [Fact]
+    public async Task RunBatchPart_TermSavingFails_CreatesUnprocessableContentRecord()
+    {
+        RespondHtml(PageUrl);
+        _ctx.Repository.Mock.Setup(r => r.AddTerm(FirstWord, It.IsAny<TermType>()))
+            .Throws(new InvalidOperationException("Term table is locked"));
+
+        await RunPortionAsync(ECrawlMode.CollectTexts, SavedPage());
+
+        Assert.Equal(new AnalysisRecord(BatchPartId, PageId, HttpStatusCode.UnprocessableContent),
+            Assert.Single(_ctx.Repository.AnalysisRecords));
+    }
+
+    [Fact]
     public async Task RunBatchPart_TermSavingFails_LogsTermError()
     {
         RespondHtml(PageUrl);

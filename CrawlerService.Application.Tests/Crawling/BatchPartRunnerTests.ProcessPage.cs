@@ -1,8 +1,10 @@
 using System;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
 using System.Threading.Tasks;
 using CrawlerService.Application.Tests.Runner;
+using CrawlerServiceRoot.Domain.TermTypes;
 using CrawlerServiceRoot.Domain.UrlGraphNodes;
 using CrawlerServiceRoot.Domain.UrlModels;
 using CrawlerServiceShared.Contracts;
@@ -25,6 +27,31 @@ public sealed partial class BatchPartRunnerTests
         await RunPortionAsync(ECrawlMode.CollectTexts, invalidUrl);
 
         Assert.Empty(_ctx.Http.RequestedUris);
+    }
+
+    [Fact]
+    public async Task RunBatchPart_InvalidUrlName_CreatesUnprocessableContentRecord()
+    {
+        var invalidUrl = new UrlModel { UrlId = PageId, UrlName = "not an address", IsAllowed = true };
+
+        await RunPortionAsync(ECrawlMode.CollectTexts, invalidUrl);
+
+        Assert.Equal(new AnalysisRecord(BatchPartId, PageId, HttpStatusCode.UnprocessableContent),
+            Assert.Single(_ctx.Repository.AnalysisRecords));
+    }
+
+    [Fact]
+    public async Task RunBatchPart_PageFailsAfterStopRequest_CreatesNoAnalysisRecord()
+    {
+        using var cancellation = new CancellationTokenSource();
+        RespondHtml(PageUrl);
+        _ctx.Repository.Mock.Setup(r => r.AddTerm(It.IsAny<string>(), It.IsAny<TermType>()))
+            .Callback(() => cancellation.Cancel())
+            .Throws(new InvalidOperationException("Term table is locked"));
+        _ctx.Repository.AddPortion(SavedPage());
+
+        await _ctx.CreateRunner().RunBatchPart(cancellation.Token);
+
         Assert.Empty(_ctx.Repository.AnalysisRecords);
     }
 

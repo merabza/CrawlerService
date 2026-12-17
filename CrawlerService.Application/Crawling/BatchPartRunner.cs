@@ -1095,6 +1095,14 @@ public sealed class BatchPartRunner
         catch (Exception e)
         {
             _logger.LogError(e, "Error when working on {Url}", urlForProcess.UrlName);
+
+            //ანალიზის ჩანაწერის გარეშე ჩავარდნილი გვერდი ყოველ პორციაში თავიდან ჩაიტვირთებოდა და ნაწილი ვერასდროს
+            //დაიხურებოდა. შეჩერებისას კი გვერდი შემდეგი გაშვებისთვის რჩება
+            if (!token.IsCancellationRequested)
+            {
+                crawlerRepository.CreateContentAnalysisRecord(batchPart.BpId, urlForProcess.UrlId,
+                    HttpStatusCode.UnprocessableContent, null);
+            }
         }
     }
 
