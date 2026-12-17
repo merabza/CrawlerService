@@ -76,6 +76,17 @@ public sealed partial class CrawlerRepositoryTests
     }
 
     [Fact]
+    public void CheckAddExtensionName_UnsavedExtensionInOtherCase_ReturnsItWithoutAddingNew()
+    {
+        ExtensionModel pending = _repository.CheckAddExtensionName(".TLOfficial");
+
+        ExtensionModel result = _repository.CheckAddExtensionName(".tlofficial");
+
+        Assert.Same(pending, result);
+        Assert.Single(_context.Extensions.Local);
+    }
+
+    [Fact]
     public void CheckAddExtensionName_NewExtension_CountsOneChange()
     {
         AddCountedChanges(MaxChangesCount - 1);

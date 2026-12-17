@@ -112,7 +112,11 @@ public sealed class CrawlerRepository : ICrawlerRepository
 
     public ExtensionModel CheckAddExtensionName(string extensionName)
     {
-        ExtensionModel? extensionModel = _context.Extensions.SingleOrDefault(a => a.ExtName == extensionName);
+        //ჯერ შეუნახავ ჩანაწერებში: ბაზა მათ ვერ ხედავს, unique index კი რეგისტრს არ არჩევს
+        ExtensionModel? extensionModel =
+            _context.Extensions.Local.FirstOrDefault(a =>
+                string.Equals(a.ExtName, extensionName, StringComparison.OrdinalIgnoreCase)) ??
+            _context.Extensions.SingleOrDefault(a => a.ExtName == extensionName);
         if (extensionModel != null)
         {
             return extensionModel;

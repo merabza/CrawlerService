@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading;
 using CrawlerService.Application.RobotsTxt;
 using CrawlerServiceRoot.Domain.ExtensionModels;
@@ -14,7 +15,8 @@ namespace CrawlerService.Application.Crawling;
 public sealed class ProcData // : IDisposable
 {
     private const int MaxCacheRecordCount = 10000;
-    private readonly Dictionary<string, ExtensionModel> _extensionsCache = new();
+    //ბაზის collation რეგისტრს არ არჩევს: ".PDF" და ".pdf" ერთი გაფართოებაა
+    private readonly Dictionary<string, ExtensionModel> _extensionsCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, HostModel> _hostsCache = new();
 
     //გასაღები: ფსევდოფოლდერის სრული მისამართი (scheme://host/path/)

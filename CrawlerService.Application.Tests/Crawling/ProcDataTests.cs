@@ -160,6 +160,20 @@ public sealed class ProcDataTests
     }
 
     [Fact]
+    public void GetExtensionByName_NameInOtherCase_ReturnsCachedExtension()
+    {
+        // Arrange
+        var extension = new ExtensionModel { ExtName = ".TLOfficial" };
+        _sut.AddExtension(extension);
+
+        // Act
+        ExtensionModel? result = _sut.GetExtensionByName(".tlofficial");
+
+        // Assert
+        Assert.Same(extension, result);
+    }
+
+    [Fact]
     public void GetHostByName_UnknownHost_ReturnsNull()
     {
         // Act
