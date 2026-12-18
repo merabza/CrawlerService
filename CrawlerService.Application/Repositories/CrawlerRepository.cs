@@ -488,6 +488,10 @@ public sealed class CrawlerRepository : ICrawlerRepository
                                 r.ContentWordsCount * GoodPageMinUniqueWordsPercent)
                     .Sum(r => (long?)r.ContentWordsCount) ?? 0L
                 orderby hostRating descending,
+                    //ტეგების და გვერდების სიები არქივზე გადის, ამიტომ არ იკრძალება, მაგრამ ჰოსტის ფარგლებში ბოლოს მიდის
+                    u.UrlName.Contains("/tag/") || u.UrlName.Contains("/tags/") ||
+                    u.UrlName.Contains("/page/") || u.UrlName.Contains("?page=") ||
+                    u.UrlName.Contains("&page="),
                     u.PseudoFolderNavigation == null ? 0L : u.PseudoFolderNavigation.WordsCount descending,
                     u.HostNavigation.HostName.EndsWith(GeDomainSuffix) ||
                     u.HostNavigation.HostName.EndsWith(GeIdnDomainSuffix) ||

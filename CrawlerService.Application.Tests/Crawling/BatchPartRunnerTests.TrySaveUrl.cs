@@ -453,6 +453,41 @@ public sealed partial class BatchPartRunnerTests
             It.IsAny<PseudoFolder?>()), Times.Once);
     }
 
+    [Fact]
+    public void TrySaveUrl_UselessPageLinkedFromPage_SavesUrlAsNotAllowed()
+    {
+        UrlModel? url = _ctx.CreateRunner()
+            .TrySaveUrl(_ctx.Repository.Object, "https://example.ge/login", SourcePageId, BatchPartId);
+
+        Assert.False(url?.IsAllowed);
+    }
+
+    [Fact]
+    public void TrySaveUrl_UselessPageAsStartPoint_SavesUrlAsAllowed()
+    {
+        UrlModel? url = _ctx.CreateRunner().TrySaveUrl(_ctx.Repository.Object, "https://example.ge/login", 0,
+            BatchPartId);
+
+        Assert.True(url?.IsAllowed);
+    }
+
+    [Fact]
+    public void TrySaveUrl_UselessPageFromSiteMapIndex_SavesUrlAsAllowed()
+    {
+        UrlModel? url = _ctx.CreateRunner().TrySaveUrl(_ctx.Repository.Object, "https://example.ge/en/sitemap.xml",
+            SourcePageId, BatchPartId, true);
+
+        Assert.True(url?.IsAllowed);
+    }
+
+    [Fact]
+    public void TrySaveUrl_OrdinaryPageLinkedFromPage_SavesUrlAsAllowed()
+    {
+        UrlModel? url = _ctx.CreateRunner().TrySaveUrl(_ctx.Repository.Object, PageUrl, SourcePageId, BatchPartId);
+
+        Assert.True(url?.IsAllowed);
+    }
+
     private void VerifyGraphNotChecked()
     {
         _ctx.Repository.Mock.Verify(r => r.UrlGraphEntryExists(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()),

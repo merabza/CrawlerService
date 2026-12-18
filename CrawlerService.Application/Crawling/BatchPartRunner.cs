@@ -698,7 +698,12 @@ public sealed class BatchPartRunner
             if (urlData.Url is null)
             {
                 //დადგინდეს Url შეესაბამება თუ არა robots.txt-ში მოცემულ წესებს
-                bool isAllowed = isRobotsTxt || IsUrlValidByRobotsRules(crawlerRepository, urlData);
+                //გვერდზე ნაპოვნი ბმული არ მოიქაჩება, თუ ის კორპუსისთვის უსარგებლო ნიმუშს შეესაბამება.
+                //საწყისი წერტილები (fromUrlPageId == 0), robots.txt და საიტმეპები ამ შემოწმებას არ გადიან
+                bool isUselessByPattern = fromUrlPageId != 0 && !isSiteMap && !isRobotsTxt &&
+                                          UrlPatternFilter.IsBlocked(urlData.CheckedUrName);
+                bool isAllowed = isRobotsTxt ||
+                                 !isUselessByPattern && IsUrlValidByRobotsRules(crawlerRepository, urlData);
 
                 //ბმული ებმება იმ ფსევდოფოლდერს, რომელშიც დევს (ფოლდერები საჭიროებისამებრ იქმნება)
                 List<PseudoFolder> pseudoFolders = TrySavePseudoFolders(crawlerRepository, urlData.Scheme,

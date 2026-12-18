@@ -90,6 +90,42 @@ public sealed partial class CrawlerRepositoryTests
         Assert.Equal(expected, result.Select(u => u.UrlId));
     }
 
+    [Theory]
+    [InlineData("/tag/politics")]
+    [InlineData("/tags/politics")]
+    [InlineData("/news/page/2")]
+    [InlineData("/news?page=2")]
+    [InlineData("/news?cat=1&page=2")]
+    public void GetOnePortionUrlsByWordsRating_ListPage_GoesAfterOtherPagesOfHostDespiteLargerFolder(
+        string listPageName)
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        PseudoFolder largeFolder = SeedPseudoFolder("/large/", data.Host, data.Scheme, 500);
+        UrlModel listPage = SeedUrlInFolder(listPageName, data.Host, data.Extension, data.Scheme, largeFolder);
+        UrlModel withoutFolder = SeedUrl("/article", data.Host, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+
+        List<int> expected = [withoutFolder.UrlId, listPage.UrlId];
+        Assert.Equal(expected, result.Select(u => u.UrlId));
+    }
+
+    [Fact]
+    public void GetOnePortionUrlsByWordsRating_ListPageOfRatedHost_GoesBeforePageOfUnratedHost()
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        HostModel unratedHost = SeedHost("unrated.com");
+        HostModel ratedHost = SeedHost("rated.com");
+        UrlModel ofUnratedHost = SeedUrl("/article", unratedHost, data.Extension, data.Scheme, true);
+        SeedAnalysedPage(data, ratedHost, "/good", 200, 10, 100);
+        UrlModel listPage = SeedUrl("/tag/politics", ratedHost, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+
+        List<int> expected = [listPage.UrlId, ofUnratedHost.UrlId];
+        Assert.Equal(expected, result.Select(u => u.UrlId));
+    }
+
     [Fact]
     public void GetOnePortionUrlsByWordsRating_RatedHost_GoesBeforeLargerFolderOfUnratedHost()
     {
