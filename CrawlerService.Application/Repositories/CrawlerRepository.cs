@@ -40,6 +40,13 @@ public sealed class CrawlerRepository : ICrawlerRepository
     internal const int GoodPageMinContentWords = 150;
     internal const int GoodPageMinContentSentences = 5;
     internal const int GoodPageMinUniqueWordsPercent = 30;
+
+    //ჰოსტის ბიუჯეტი: ჰოსტი, რომლის ამდენ გაანალიზებულ გვერდში ერთი კარგი გვერდიც არ აღმოჩნდა, აღარ იქაჩება
+    internal const int HostTrialPagesCount = 50;
+
+    //ერთი ჰოსტის ბმულები ულუფის მაქსიმუმ ამდენ პროცენტს იკავებს, რომ რეიტინგიანმა დიდმა ჰოსტმა
+    //ახალი ჰოსტები რიგში არ ჩაკეტოს
+    internal const int MaxHostPortionPercent = 10;
     private readonly ICrawlerServiceApplicationDbContext _context;
     private readonly ILogger<CrawlerRepository> _logger;
 
@@ -514,34 +521,49 @@ public sealed class CrawlerRepository : ICrawlerRepository
     //სიტყვების დათვლის რეჟიმის პორცია: ნებისმიერი საიტის ჯერ გაუანალიზებელი ბმულები (აკრძალული ჰოსტების,
     //სქემების და გაფართოებების გარდა), დალაგებული ჯერ ჰოსტის რეიტინგის (ჰოსტის კარგ გვერდებზე შინაარსის
     //ქართული სიტყვების ჯამის) კლებით, შემდეგ იმ ფსევდოფოლდერში ნაპოვნი სიტყვების რაოდენობის კლებით,
-    //რომელშიც ბმული დევს. თანაბარ რეიტინგში .ge დომენები წინ დგება
+    //რომელშიც ბმული დევს. თანაბარ რეიტინგში .ge დომენები წინ დგება.
+    //ჰოსტის ბიუჯეტი: ჰოსტი, რომელმაც HostTrialPagesCount გაანალიზებულ გვერდში კარგი გვერდი ვერ აჩვენა, აღარ
+    //იქაჩება, ერთი ჰოსტიდან კი ულუფაში მაქსიმუმ MaxHostPortionPercent პროცენტი ბმული შედის
     public List<UrlModel> GetOnePortionUrlsByWordsRating(int batchPartId, int maxCount)
     {
+        int maxUrlsPerHost = Math.Max(1, maxCount * MaxHostPortionPercent / 100);
+
+        var hosts = from h in _context.Hosts
+            where !h.HostProhibited
+            let hostRating = _context.Urls
+                .Where(r => r.HostId == h.HostId && r.ContentWordsCount >= GoodPageMinContentWords &&
+                            r.ContentSentencesCount >= GoodPageMinContentSentences &&
+                            r.ContentUniqueWordsCount * 100 >= r.ContentWordsCount * GoodPageMinUniqueWordsPercent)
+                .Sum(r => (long?)r.ContentWordsCount) ?? 0L
+            let analysedPagesCount = _context.Urls.Count(r => r.HostId == h.HostId && r.TotalWordsCount != null)
+            where hostRating > 0 || analysedPagesCount < HostTrialPagesCount
+            select new { h.HostId, h.HostName, HostRating = hostRating };
+
         return
         [
-            .. (from u in _context.Urls
-                join ca in _context.ContentsAnalysis.Where(w => w.BatchPartId == batchPartId) on u.UrlId equals ca
-                    .UrlId into gj
-                from g in gj.DefaultIfEmpty()
-                where g == null && u.IsAllowed && !u.HostNavigation.HostProhibited &&
-                      !u.SchemeNavigation.SchProhibited && !u.ExtensionNavigation.ExtProhibited
-                let hostRating = _context.Urls
-                    .Where(r => r.HostId == u.HostId && r.ContentWordsCount >= GoodPageMinContentWords &&
-                                r.ContentSentencesCount >= GoodPageMinContentSentences &&
-                                r.ContentUniqueWordsCount * 100 >=
-                                r.ContentWordsCount * GoodPageMinUniqueWordsPercent)
-                    .Sum(r => (long?)r.ContentWordsCount) ?? 0L
-                orderby hostRating descending,
-                    //ტეგების და გვერდების სიები არქივზე გადის, ამიტომ არ იკრძალება, მაგრამ ჰოსტის ფარგლებში ბოლოს მიდის
-                    u.UrlName.Contains("/tag/") || u.UrlName.Contains("/tags/") ||
-                    u.UrlName.Contains("/page/") || u.UrlName.Contains("?page=") ||
-                    u.UrlName.Contains("&page="),
-                    u.PseudoFolderNavigation == null ? 0L : u.PseudoFolderNavigation.WordsCount descending,
-                    u.HostNavigation.HostName.EndsWith(GeDomainSuffix) ||
-                    u.HostNavigation.HostName.EndsWith(GeIdnDomainSuffix) ||
-                    u.HostNavigation.HostName.EndsWith(GeIdnAsciiDomainSuffix) descending,
-                    u.UrlId
-                select u).Take(maxCount).Include(x => x.ExtensionNavigation)
+            .. (from h in hosts
+                from c in _context.Urls.Include(x => x.ExtensionNavigation)
+                    .Where(u => u.HostId == h.HostId && u.IsAllowed && !u.SchemeNavigation.SchProhibited &&
+                                !u.ExtensionNavigation.ExtProhibited &&
+                                !_context.ContentsAnalysis.Any(ca =>
+                                    ca.BatchPartId == batchPartId && ca.UrlId == u.UrlId))
+                    .Select(u => new
+                    {
+                        Url = u,
+                        //ტეგების და გვერდების სიები არქივზე გადის, ამიტომ არ იკრძალება, მაგრამ ჰოსტის ფარგლებში
+                        //ბოლოს მიდის
+                        IsListPage = u.UrlName.Contains("/tag/") || u.UrlName.Contains("/tags/") ||
+                                     u.UrlName.Contains("/page/") || u.UrlName.Contains("?page=") ||
+                                     u.UrlName.Contains("&page="),
+                        FolderWordsCount = u.PseudoFolderNavigation == null ? 0L : u.PseudoFolderNavigation.WordsCount
+                    })
+                    .OrderBy(x => x.IsListPage).ThenByDescending(x => x.FolderWordsCount).ThenBy(x => x.Url.UrlId)
+                    .Take(maxUrlsPerHost)
+                orderby h.HostRating descending, c.IsListPage, c.FolderWordsCount descending,
+                    h.HostName.EndsWith(GeDomainSuffix) || h.HostName.EndsWith(GeIdnDomainSuffix) ||
+                    h.HostName.EndsWith(GeIdnAsciiDomainSuffix) descending,
+                    c.Url.UrlId
+                select c.Url).Take(maxCount)
         ];
     }
 

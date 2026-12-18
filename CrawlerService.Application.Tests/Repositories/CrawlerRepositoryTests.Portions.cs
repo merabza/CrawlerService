@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using CrawlerService.Application.Repositories;
 using CrawlerServiceRoot.Domain.Batches;
 using CrawlerServiceRoot.Domain.BatchParts;
 using CrawlerServiceRoot.Domain.ExtensionModels;
@@ -68,7 +69,7 @@ public sealed partial class CrawlerRepositoryTests
         SeedContentAnalysis(data.Part, analysedInPart);
         SeedContentAnalysis(data.OtherPartOfBatch, analysedInOtherPart);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         List<int> expected = [first.UrlId, analysedInOtherPart.UrlId];
         Assert.Equal(expected, result.Select(u => u.UrlId));
@@ -84,7 +85,7 @@ public sealed partial class CrawlerRepositoryTests
         UrlModel inSmallFolder = SeedUrlInFolder("/small/page", data.Host, data.Extension, data.Scheme, smallFolder);
         UrlModel inLargeFolder = SeedUrlInFolder("/large/page", data.Host, data.Extension, data.Scheme, largeFolder);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         List<int> expected = [inLargeFolder.UrlId, inSmallFolder.UrlId, withoutFolder.UrlId];
         Assert.Equal(expected, result.Select(u => u.UrlId));
@@ -104,7 +105,7 @@ public sealed partial class CrawlerRepositoryTests
         UrlModel listPage = SeedUrlInFolder(listPageName, data.Host, data.Extension, data.Scheme, largeFolder);
         UrlModel withoutFolder = SeedUrl("/article", data.Host, data.Extension, data.Scheme, true);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         List<int> expected = [withoutFolder.UrlId, listPage.UrlId];
         Assert.Equal(expected, result.Select(u => u.UrlId));
@@ -120,7 +121,7 @@ public sealed partial class CrawlerRepositoryTests
         SeedAnalysedPage(data, ratedHost, "/good", 200, 10, 100);
         UrlModel listPage = SeedUrl("/tag/politics", ratedHost, data.Extension, data.Scheme, true);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         List<int> expected = [listPage.UrlId, ofUnratedHost.UrlId];
         Assert.Equal(expected, result.Select(u => u.UrlId));
@@ -137,7 +138,7 @@ public sealed partial class CrawlerRepositoryTests
         SeedAnalysedPage(data, ratedHost, "/good", 200, 10, 100);
         UrlModel ofRatedHost = SeedUrl("/page", ratedHost, data.Extension, data.Scheme, true);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         List<int> expected = [ofRatedHost.UrlId, inLargeFolder.UrlId];
         Assert.Equal(expected, result.Select(u => u.UrlId));
@@ -155,7 +156,7 @@ public sealed partial class CrawlerRepositoryTests
         UrlModel ofOneBigPageHost = SeedUrl("/page", oneBigPageHost, data.Extension, data.Scheme, true);
         UrlModel ofTwoPagesHost = SeedUrl("/page", twoPagesHost, data.Extension, data.Scheme, true);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         List<int> expected = [ofTwoPagesHost.UrlId, ofOneBigPageHost.UrlId];
         Assert.Equal(expected, result.Select(u => u.UrlId));
@@ -178,7 +179,7 @@ public sealed partial class CrawlerRepositoryTests
         UrlModel ofBadHost = SeedUrlInFolder("/folder/page", badHost, data.Extension, data.Scheme, badHostFolder);
         UrlModel ofGoodHost = SeedUrl("/page", goodHost, data.Extension, data.Scheme, true);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         List<int> expected = [ofGoodHost.UrlId, ofBadHost.UrlId];
         Assert.Equal(expected, result.Select(u => u.UrlId));
@@ -196,7 +197,7 @@ public sealed partial class CrawlerRepositoryTests
         UrlModel foreignUrl = SeedUrl("/page", foreignHost, data.Extension, data.Scheme, true);
         UrlModel georgianUrl = SeedUrl("/page", georgianHost, data.Extension, data.Scheme, true);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         List<int> expected = [georgianUrl.UrlId, foreignUrl.UrlId];
         Assert.Equal(expected, result.Select(u => u.UrlId));
@@ -212,7 +213,7 @@ public sealed partial class CrawlerRepositoryTests
             folderWithoutWords);
         UrlModel withoutFolder = SeedUrl("/page", data.Host, data.Extension, data.Scheme, true);
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
 
         //both are rated 0, so the .ge url goes first
         List<int> expected = [withoutFolder.UrlId, inFolder.UrlId];
@@ -223,15 +224,88 @@ public sealed partial class CrawlerRepositoryTests
     public void GetOnePortionUrlsByWordsRating_MoreUrlsThanMaxCount_ReturnsFirstUrlsWithExtensions()
     {
         TwoBatchesData data = SeedTwoBatches();
-        UrlModel first = SeedUrl("/first", data.Host, data.Extension, data.Scheme, true);
-        UrlModel second = SeedUrl("/second", data.Host, data.Extension, data.Scheme, true);
-        SeedUrl("/third", data.Host, data.Extension, data.Scheme, true);
+        //maxCount 10 lets one url per host into the portion
+        List<int> urlIds =
+        [
+            .. Enumerable.Range(0, 11).Select(i =>
+                SeedUrl("/page", SeedHost($"site{i}.ge"), data.Extension, data.Scheme, true).UrlId)
+        ];
 
-        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 2);
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 10);
 
-        List<int> expected = [first.UrlId, second.UrlId];
-        Assert.Equal(expected, result.Select(u => u.UrlId));
+        Assert.Equal(urlIds.Take(10), result.Select(u => u.UrlId));
         Assert.All(result, u => Assert.Equal(".html", u.ExtensionNavigation.ExtName));
+    }
+
+    [Fact]
+    public void GetOnePortionUrlsByWordsRating_HostWithMoreUrlsThanItsShare_GivesPlaceToOtherHosts()
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        HostModel ratedHost = SeedHost("rated.com");
+        SeedAnalysedPage(data, ratedHost, "/good", 200, 10, 100);
+        UrlModel first = SeedUrl("/first", ratedHost, data.Extension, data.Scheme, true);
+        UrlModel second = SeedUrl("/second", ratedHost, data.Extension, data.Scheme, true);
+        SeedUrl("/third", ratedHost, data.Extension, data.Scheme, true);
+        UrlModel ofOtherHost = SeedUrl("/page", data.Host, data.Extension, data.Scheme, true);
+
+        //10 % of 20 is 2 urls per host
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 20);
+
+        List<int> expected = [first.UrlId, second.UrlId, ofOtherHost.UrlId];
+        Assert.Equal(expected, result.Select(u => u.UrlId));
+    }
+
+    [Fact]
+    public void GetOnePortionUrlsByWordsRating_HostWithoutGoodPagesAfterTrialPages_IsStopped()
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        SeedTriedPages(data, data.Host, CrawlerRepository.HostTrialPagesCount);
+        SeedUrl("/page", data.Host, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
+
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public void GetOnePortionUrlsByWordsRating_HostWithoutGoodPagesBeforeTrialPagesEnd_IsStillCrawled()
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        SeedTriedPages(data, data.Host, CrawlerRepository.HostTrialPagesCount - 1);
+        UrlModel page = SeedUrl("/page", data.Host, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
+
+        Assert.Equal(page.UrlId, Assert.Single(result).UrlId);
+    }
+
+    [Fact]
+    public void GetOnePortionUrlsByWordsRating_HostWithGoodPageAfterTrialPages_IsStillCrawled()
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        SeedTriedPages(data, data.Host, CrawlerRepository.HostTrialPagesCount);
+        SeedAnalysedPage(data, data.Host, "/good", 200, 10, 100);
+        UrlModel page = SeedUrl("/page", data.Host, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
+
+        Assert.Equal(page.UrlId, Assert.Single(result).UrlId);
+    }
+
+    [Fact]
+    public void GetOnePortionUrlsByWordsRating_UnparsedPages_DoNotUseTrialPages()
+    {
+        TwoBatchesData data = SeedTwoBatches();
+        for (int i = 0; i < CrawlerRepository.HostTrialPagesCount; i++)
+        {
+            SeedUrl($"/unparsed{i}", data.Host, data.Extension, data.Scheme, false);
+        }
+
+        UrlModel page = SeedUrl("/page", data.Host, data.Extension, data.Scheme, true);
+
+        List<UrlModel> result = _repository.GetOnePortionUrlsByWordsRating(data.Part.BpId, 100);
+
+        Assert.Equal(page.UrlId, Assert.Single(result).UrlId);
     }
 
     private sealed class TwoBatchesData
@@ -278,6 +352,27 @@ public sealed partial class CrawlerRepositoryTests
             Part = part,
             OtherPartOfBatch = otherPartOfBatch
         };
+    }
+
+    //pages of the host analysed without a good one among them: they are not in the portion themselves
+    private void SeedTriedPages(TwoBatchesData data, HostModel host, int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Seed(new UrlModel
+            {
+                UrlName = $"/tried{i}",
+                UrlHashCode = i,
+                HostId = host.HostId,
+                ExtensionId = data.Extension.ExtId,
+                SchemeId = data.Scheme.SchId,
+                IsAllowed = false,
+                TotalWordsCount = 300,
+                ContentWordsCount = 100,
+                ContentSentencesCount = 10,
+                ContentUniqueWordsCount = 100
+            });
+        }
     }
 
     //a page of the host already analysed in the part: it rates the host, but is not in the portion itself
