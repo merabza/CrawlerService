@@ -6,6 +6,7 @@ using CrawlerServiceRoot.Domain.BatchParts;
 using CrawlerServiceRoot.Domain.ContentsAnalysis;
 using CrawlerServiceRoot.Domain.ExtensionModels;
 using CrawlerServiceRoot.Domain.HostModels;
+using CrawlerServiceRoot.Domain.HostContentBlocks;
 using CrawlerServiceRoot.Domain.PseudoFolders;
 using CrawlerServiceRoot.Domain.SchemeModels;
 using CrawlerServiceRoot.Domain.TaskModels;
@@ -73,6 +74,9 @@ public interface ICrawlerRepository
 
     PseudoFolder AddPseudoFolder(string folderPath, int folderHashCode, HostModel host, SchemeModel scheme,
         PseudoFolder? parentPseudoFolder);
+
+    //ჰოსტის შინაარსის ბლოკები მითითებული ჰეშებით; ჯერ უცნობი ბლოკები ემატება PagesCount = 0-ით
+    List<HostContentBlock> GetOrAddHostContentBlocks(int hostId, IReadOnlyCollection<long> blockHashes);
 
     void AddUrlGraph(UrlGraphNode urlGraphNode);
     void AddUrlGraph(int fromUrlPageId, UrlModel gotUrl, int batchPartId);

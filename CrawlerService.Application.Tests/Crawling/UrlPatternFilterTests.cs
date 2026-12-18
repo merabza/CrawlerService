@@ -47,4 +47,120 @@ public sealed class UrlPatternFilterTests
     {
         Assert.False(UrlPatternFilter.IsBlocked(pageAddress));
     }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("eng")]
+    [InlineData("ru")]
+    [InlineData("rus")]
+    [InlineData("de")]
+    [InlineData("fr")]
+    [InlineData("es")]
+    [InlineData("it")]
+    [InlineData("tr")]
+    [InlineData("az")]
+    [InlineData("hy")]
+    [InlineData("am")]
+    [InlineData("uk")]
+    [InlineData("ua")]
+    [InlineData("pl")]
+    [InlineData("zh")]
+    [InlineData("ar")]
+    [InlineData("fa")]
+    [InlineData("he")]
+    [InlineData("ja")]
+    [InlineData("ko")]
+    [InlineData("nl")]
+    [InlineData("pt")]
+    [InlineData("el")]
+    [InlineData("ro")]
+    [InlineData("bg")]
+    [InlineData("cs")]
+    [InlineData("sv")]
+    [InlineData("lt")]
+    [InlineData("lv")]
+    [InlineData("et")]
+    [InlineData("kk")]
+    [InlineData("uz")]
+    [InlineData("be")]
+    [InlineData("en-us")]
+    [InlineData("en-gb")]
+    [InlineData("ru-ru")]
+    public void IsBlocked_ForeignLanguageFirstSegment_ReturnsTrue(string languageCode)
+    {
+        Assert.True(UrlPatternFilter.IsBlocked($"https://site.ge/{languageCode}/news/1"));
+    }
+
+    [Theory]
+    [InlineData("lang")]
+    [InlineData("language")]
+    [InlineData("hl")]
+    [InlineData("locale")]
+    public void IsBlocked_ForeignLanguageParameter_ReturnsTrue(string key)
+    {
+        Assert.True(UrlPatternFilter.IsBlocked($"https://site.ge/news/1?{key}=en"));
+    }
+
+    [Theory]
+    [InlineData("ka")]
+    [InlineData("ge")]
+    [InlineData("geo")]
+    [InlineData("kat")]
+    [InlineData("ka-ge")]
+    [InlineData("KA_GE")]
+    public void IsBlocked_GeorgianLanguageParameter_ReturnsFalse(string languageCode)
+    {
+        Assert.False(UrlPatternFilter.IsBlocked($"https://site.ge/news/1?lang={languageCode}"));
+    }
+
+    [Theory]
+    [InlineData("https://site.ge/news/1?lang")]
+    [InlineData("https://site.ge/news/1?a=1&&lang")]
+    [InlineData("https://site.ge/news/1?=en")]
+    public void IsBlocked_LanguageParameterWithoutValue_ReturnsFalse(string pageAddress)
+    {
+        Assert.False(UrlPatternFilter.IsBlocked(pageAddress));
+    }
+
+    [Theory]
+    [InlineData("login")]
+    [InlineData("logout")]
+    [InlineData("signin")]
+    [InlineData("sign-in")]
+    [InlineData("signup")]
+    [InlineData("sign-up")]
+    [InlineData("register")]
+    [InlineData("registration")]
+    [InlineData("cart")]
+    [InlineData("basket")]
+    [InlineData("checkout")]
+    [InlineData("account")]
+    [InlineData("my-account")]
+    [InlineData("search")]
+    [InlineData("print")]
+    [InlineData("calendar")]
+    [InlineData("wp-login.php")]
+    [InlineData("wp-admin")]
+    public void IsBlocked_BlockedPathSegment_ReturnsTrue(string segment)
+    {
+        Assert.True(UrlPatternFilter.IsBlocked($"https://site.ge/a/{segment}/b"));
+    }
+
+    [Theory]
+    [InlineData("s")]
+    [InlineData("q")]
+    [InlineData("search")]
+    [InlineData("sort")]
+    [InlineData("order")]
+    [InlineData("orderby")]
+    [InlineData("filter")]
+    [InlineData("print")]
+    [InlineData("replytocom")]
+    [InlineData("share")]
+    [InlineData("add-to-cart")]
+    [InlineData("add_to_cart")]
+    public void IsBlocked_BlockedQueryKey_ReturnsTrue(string key)
+    {
+        Assert.True(UrlPatternFilter.IsBlocked($"https://site.ge/a?x=1&{key}=2"));
+    }
 }

@@ -18,6 +18,7 @@ using CrawlerServiceRoot.Domain.Batches;
 using CrawlerServiceRoot.Domain.BatchParts;
 using CrawlerServiceRoot.Domain.ContentsAnalysis;
 using CrawlerServiceRoot.Domain.ExtensionModels;
+using CrawlerServiceRoot.Domain.HostContentBlocks;
 using CrawlerServiceRoot.Domain.HostModels;
 using CrawlerServiceRoot.Domain.PseudoFolders;
 using CrawlerServiceRoot.Domain.SchemeModels;
@@ -34,6 +35,9 @@ namespace CrawlerService.Application.Crawling;
 public sealed class BatchPartRunner
 {
     public const string CrawlerClient = nameof(CrawlerClient);
+
+    //ბლოკი, რომელიც ჰოსტის ამდენ სხვა გვერდზე მაინც შეგვხვდა, საიტის შაბლონად ითვლება
+    internal const int RepeatedBlockMinOtherPages = 3;
 
     private readonly BatchPart _batchPart;
 
@@ -400,9 +404,9 @@ public sealed class BatchPartRunner
                 parseOnePageState.UriTerms.Count(uriTerm => uriTerm.TermType == ETermType.Word));
         }
 
-        if (parseOnePageState.QualityMetrics is not null)
+        if (parseOnePageState.QualityAnalysis is not null)
         {
-            SavePageQualityMetrics(url, parseOnePageState.QualityMetrics);
+            SavePageQualityMetrics(crawlerRepository, url, parseOnePageState.QualityAnalysis);
         }
 
         _urlGraphDeDuplicator.CopyToRepository();
@@ -605,8 +609,34 @@ public sealed class BatchPartRunner
         }
     }
 
-    private static void SavePageQualityMetrics(UrlModel url, PageQualityMetrics metrics)
+    //შინაარსის ბლოკი, რომელიც ჰოსტის სხვა RepeatedBlockMinOtherPages გვერდზე მაინც შეგვხვდა, საიტის შაბლონის
+    //ნაწილია და გვერდის შინაარსში არ ითვლება. გვერდი ბლოკების მთვლელებს მხოლოდ პირველი ანალიზისას ემატება,
+    //რომ ერთი და იმავე გვერდის ხელახალმა ანალიზმა მისი ბლოკები განმეორებულად არ აქციოს
+    private static void SavePageQualityMetrics(ICrawlerRepository crawlerRepository, UrlModel url,
+        PageQualityAnalysis analysis)
     {
+        HashSet<long> repeatedBlockHashes = [];
+        List<long> blockHashes = [.. analysis.ContentBlocks.Select(b => b.Hash).Distinct()];
+        if (url.HostId != 0 && blockHashes.Count > 0)
+        {
+            bool isFirstAnalysis = url.TotalWordsCount is null;
+            foreach (HostContentBlock block in crawlerRepository.GetOrAddHostContentBlocks(url.HostId, blockHashes))
+            {
+                //ხელახალი ანალიზისას მთვლელში ეს გვერდიც ზის
+                int otherPagesCount = isFirstAnalysis ? block.PagesCount : block.PagesCount - 1;
+                if (otherPagesCount >= RepeatedBlockMinOtherPages)
+                {
+                    repeatedBlockHashes.Add(block.BlockHash);
+                }
+
+                if (isFirstAnalysis)
+                {
+                    block.PagesCount++;
+                }
+            }
+        }
+
+        PageQualityMetrics metrics = analysis.ToMetrics(repeatedBlockHashes);
         url.TotalWordsCount = metrics.TotalWordsCount;
         url.LinkWordsCount = metrics.LinkWordsCount;
         url.ContentWordsCount = metrics.ContentWordsCount;

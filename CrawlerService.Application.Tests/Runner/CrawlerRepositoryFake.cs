@@ -6,6 +6,7 @@ using CrawlerService.Application.Repositories;
 using CrawlerServiceRoot.Domain.Batches;
 using CrawlerServiceRoot.Domain.ContentsAnalysis;
 using CrawlerServiceRoot.Domain.ExtensionModels;
+using CrawlerServiceRoot.Domain.HostContentBlocks;
 using CrawlerServiceRoot.Domain.HostModels;
 using CrawlerServiceRoot.Domain.PseudoFolders;
 using CrawlerServiceRoot.Domain.SchemeModels;
@@ -80,6 +81,9 @@ internal sealed class CrawlerRepositoryFake
             GraphNodes.Add(urlGraphNode);
             Events.Add(GraphEvent(urlGraphNode.FromUrlId, urlGraphNode.GotUrlNavigation.UrlName));
         });
+        Mock.Setup(r => r.GetOrAddHostContentBlocks(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<long>>()))
+            .Returns((int hostId, IReadOnlyCollection<long> blockHashes) =>
+                [.. blockHashes.Select(blockHash => GetOrAddHostContentBlock(hostId, blockHash))]);
         Mock.Setup(r => r.UrlGraphEntryExists(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<int>()))
             .Returns((int fromUrlPageId, int urlId, int _) => SavedGraphEntries.Contains((fromUrlPageId, urlId)));
 
@@ -133,6 +137,7 @@ internal sealed class CrawlerRepositoryFake
     public Dictionary<int, ContentAnalysis> SavedContentAnalyses { get; } = [];
     public HashSet<(int FromUrlId, int GotUrlId)> SavedGraphEntries { get; } = [];
     public Dictionary<(int SchemeId, int HostId), string> RobotsTxtInBase { get; } = [];
+    public Dictionary<(int HostId, long BlockHash), HostContentBlock> HostContentBlocks { get; } = [];
 
     //changes made through the repository
     public List<UrlModel> AddedUrls { get; } = [];
@@ -178,6 +183,17 @@ internal sealed class CrawlerRepositoryFake
         }
 
         return entity;
+    }
+
+    private HostContentBlock GetOrAddHostContentBlock(int hostId, long blockHash)
+    {
+        if (!HostContentBlocks.TryGetValue((hostId, blockHash), out HostContentBlock? block))
+        {
+            block = new HostContentBlock { HostId = hostId, BlockHash = blockHash };
+            HostContentBlocks.Add((hostId, blockHash), block);
+        }
+
+        return block;
     }
 
     private List<UrlModel> NextPortion()

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using CrawlerService.Application.Crawling;
@@ -228,7 +229,188 @@ public sealed class PageQualityAnalyzerTests
         Assert.Equal(ContentBlockWords, metrics.ContentWordsCount);
     }
 
+    [Theory]
+    [InlineData("script")]
+    [InlineData("style")]
+    [InlineData("noscript")]
+    [InlineData("template")]
+    [InlineData("svg")]
+    [InlineData("select")]
+    [InlineData("button")]
+    [InlineData("textarea")]
+    [InlineData("iframe")]
+    [InlineData("head")]
+    [InlineData("title")]
+    public void Analyze_TextOfSkippedElement_IsNotCountedAtAll(string element)
+    {
+        PageQualityMetrics metrics =
+            Analyze($"<p>{Words(ContentBlockWords)}.</p><{element}>{Words(5, 40)}</{element}>");
+
+        Assert.Equal(ContentBlockWords, metrics.TotalWordsCount);
+    }
+
+    [Fact]
+    public void Analyze_BlockWithExactlyMinimalGeorgianShare_CountsItAsContent()
+    {
+        //21 Georgian words of 30 are exactly 70 %
+        string english = string.Join(' ', Enumerable.Repeat("word", 9));
+
+        PageQualityMetrics metrics = Analyze($"<p>{Words(21)} {english}.</p>");
+
+        Assert.Equal(21, metrics.ContentWordsCount);
+    }
+
+    [Fact]
+    public void Analyze_BlockWithExactlyMaximalLinkShare_CountsItAsContent()
+    {
+        //6 link words of 20 are exactly 30 %
+        PageQualityMetrics metrics = Analyze($"<p>{Words(14)} <a href=\"/a\">{Words(6, 14)}</a>.</p>");
+
+        Assert.Equal((6, ContentBlockWords), (metrics.LinkWordsCount, metrics.ContentWordsCount));
+    }
+
+    [Fact]
+    public void Analyze_WordsMixingGeorgianAndLatinLetters_AreCountedAsGeorgian()
+    {
+        string mixed = string.Join(' ', Enumerable.Range(0, 5).Select(i => "abcა" + GeorgianAlphabet[i]));
+
+        PageQualityMetrics metrics = Analyze($"<p>{Words(15)} {mixed}.</p>");
+
+        Assert.Equal(ContentBlockWords, metrics.ContentWordsCount);
+    }
+
+    [Theory]
+    [InlineData("address")]
+    [InlineData("article")]
+    [InlineData("blockquote")]
+    [InlineData("body")]
+    [InlineData("caption")]
+    [InlineData("dd")]
+    [InlineData("details")]
+    [InlineData("dialog")]
+    [InlineData("div")]
+    [InlineData("dl")]
+    [InlineData("dt")]
+    [InlineData("fieldset")]
+    [InlineData("figcaption")]
+    [InlineData("figure")]
+    [InlineData("h1")]
+    [InlineData("h2")]
+    [InlineData("h3")]
+    [InlineData("h4")]
+    [InlineData("h5")]
+    [InlineData("h6")]
+    [InlineData("hr")]
+    [InlineData("html")]
+    [InlineData("li")]
+    [InlineData("main")]
+    [InlineData("ol")]
+    [InlineData("p")]
+    [InlineData("pre")]
+    [InlineData("section")]
+    [InlineData("summary")]
+    [InlineData("table")]
+    [InlineData("tbody")]
+    [InlineData("td")]
+    [InlineData("tfoot")]
+    [InlineData("th")]
+    [InlineData("thead")]
+    [InlineData("tr")]
+    [InlineData("ul")]
+    public void Analyze_BlockElementInsideParagraph_SplitsItIntoTwoBlocks(string element)
+    {
+        PageQualityMetrics metrics =
+            AnalyzeBlocks($"<div>{Words(10)} <{element}></{element}> {Words(10, 10)}.</div>")
+                .ToMetrics(new HashSet<long>());
+
+        Assert.Equal(0, metrics.ContentWordsCount);
+    }
+
+    [Fact]
+    public void Analyze_InlineElementInsideParagraph_KeepsOneBlock()
+    {
+        PageQualityMetrics metrics = Analyze($"<div>{Words(10)} <span></span> {Words(10, 10)}.</div>");
+
+        Assert.Equal(ContentBlockWords, metrics.ContentWordsCount);
+    }
+
+    //---------- content block hashes ----------
+
+    [Fact]
+    public void Analyze_SameBlockTextWithOtherCaseSpacesAndPunctuation_GivesSameHash()
+    {
+        PageQualityAnalysis first = AnalyzeBlocks($"<p>{Words(ContentBlockWords)} Abc.</p>");
+        PageQualityAnalysis second = AnalyzeBlocks($"<div>  {Words(ContentBlockWords)},  aBC!</div>");
+
+        Assert.Equal(Assert.Single(first.ContentBlocks).Hash, Assert.Single(second.ContentBlocks).Hash);
+    }
+
+    [Fact]
+    public void Analyze_DifferentBlockTexts_GiveDifferentHashes()
+    {
+        PageQualityAnalysis analysis =
+            AnalyzeBlocks($"<p>{Words(ContentBlockWords)}.</p><p>{Words(ContentBlockWords, 1)}.</p>");
+
+        Assert.Equal(2, analysis.ContentBlocks.Select(b => b.Hash).Distinct().Count());
+    }
+
+    [Fact]
+    public void Analyze_ContentBlock_KeepsItsGeorgianWordsInUpperCaseAndSentences()
+    {
+        PageQualityAnalysis analysis = AnalyzeBlocks($"<p>{Words(ContentBlockWords)} abc. ერთი!</p>");
+
+        ContentBlock block = Assert.Single(analysis.ContentBlocks);
+        Assert.Equal(ContentBlockWords + 1, block.UpperAlphabetWords.Count);
+        Assert.DoesNotContain("abc", block.UpperAlphabetWords, System.StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(2, block.SentencesCount);
+    }
+
+    [Fact]
+    public void Analyze_BoilerplateAndShortBlocks_AreNotContentBlocks()
+    {
+        PageQualityAnalysis analysis = AnalyzeBlocks($"<nav><p>{Words(ContentBlockWords)}.</p></nav><p>ერთი.</p>");
+
+        Assert.Empty(analysis.ContentBlocks);
+    }
+
+    [Fact]
+    public void GetBlockHash_KnownWords_IsStableBetweenRuns()
+    {
+        //FNV-1a 64 of "A B"
+        Assert.Equal(unchecked((long)0xfa95d919a0cae6d2UL), PageQualityAnalyzer.GetBlockHash(["a", "b"]));
+    }
+
+    //---------- metrics without repeated blocks ----------
+
+    [Fact]
+    public void ToMetrics_RepeatedBlock_IsLeftOutOfContentMetrics()
+    {
+        PageQualityAnalysis analysis =
+            AnalyzeBlocks($"<p>{Words(ContentBlockWords)}.</p><p>{Words(16, 30)}! {Words(1)}?</p>");
+        long repeatedHash = analysis.ContentBlocks[0].Hash;
+
+        PageQualityMetrics metrics = analysis.ToMetrics(new HashSet<long> { repeatedHash });
+
+        Assert.Equal(new PageQualityMetrics(37, 0, 17, 17, 2), metrics);
+    }
+
+    [Fact]
+    public void ToMetrics_WordsSharedByBlocks_CountsThemOnceAsUnique()
+    {
+        PageQualityAnalysis analysis =
+            AnalyzeBlocks($"<p>{Words(ContentBlockWords)}.</p><p>{Words(ContentBlockWords, 10)}.</p>");
+
+        PageQualityMetrics metrics = analysis.ToMetrics(new HashSet<long>());
+
+        Assert.Equal(new PageQualityMetrics(40, 0, 40, 30, 2), metrics);
+    }
+
     private static PageQualityMetrics Analyze(string body, bool wrapInHtml = true)
+    {
+        return AnalyzeBlocks(body, wrapInHtml).ToMetrics(new HashSet<long>());
+    }
+
+    private static PageQualityAnalysis AnalyzeBlocks(string body, bool wrapInHtml = true)
     {
         var htmlDoc = new HtmlDocument();
         htmlDoc.LoadHtml(wrapInHtml ? "<html><body>" + body + "</body></html>" : body);

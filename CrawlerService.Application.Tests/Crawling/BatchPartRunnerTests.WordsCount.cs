@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using CrawlerService.Application.Crawling;
 using CrawlerService.Application.Tests.Runner;
+using CrawlerServiceRoot.Domain.HostContentBlocks;
 using CrawlerServiceRoot.Domain.PseudoFolders;
 using CrawlerServiceRoot.Domain.UrlModels;
 using CrawlerServiceShared.Contracts;
@@ -167,6 +169,68 @@ public sealed partial class BatchPartRunnerTests
         Assert.Equal((21, 1, 20, 2, 1),
             (page.TotalWordsCount, page.LinkWordsCount, page.ContentWordsCount, page.ContentUniqueWordsCount,
                 page.ContentSentencesCount));
+    }
+
+    //previousTotalWords: null - the page is analysed for the first time; otherwise it is already counted
+    //in the pages of its blocks
+    [Theory]
+    [InlineData(null, 0, 20, 1)]
+    [InlineData(null, 2, 20, 3)]
+    [InlineData(null, 3, 0, 4)]
+    [InlineData(5, 3, 20, 3)]
+    [InlineData(5, 4, 0, 4)]
+    public async Task RunBatchPart_BlockRepeatedOnOtherPagesOfHost_IsLeftOutOfContentOnlyFromThreePages(
+        int? previousTotalWords, int pagesCountBefore, int expectedContentWords, int expectedPagesCountAfter)
+    {
+        AllowAllRobotsInBase();
+        UrlModel page = SavedPage();
+        page.TotalWordsCount = previousTotalWords;
+        string paragraph = string.Join(' ', Enumerable.Repeat($"{FirstWord} {SecondWord}", 10));
+        long blockHash = PageQualityAnalyzer.GetBlockHash(paragraph.Split(' '));
+        if (pagesCountBefore > 0)
+        {
+            _ctx.Repository.HostContentBlocks[(RunnerTestContext.ExampleHostId, blockHash)] = new HostContentBlock
+            {
+                HostId = RunnerTestContext.ExampleHostId, BlockHash = blockHash, PagesCount = pagesCountBefore
+            };
+        }
+
+        _ctx.Http.Respond(PageUrl, () => FakeResponses.Ok($"<html><body><p>{paragraph}.</p></body></html>"));
+
+        await RunPortionAsync(ECrawlMode.CountWords, page);
+
+        Assert.Equal((20, expectedContentWords, expectedPagesCountAfter),
+            (page.TotalWordsCount, page.ContentWordsCount,
+                _ctx.Repository.HostContentBlocks[(RunnerTestContext.ExampleHostId, blockHash)].PagesCount));
+    }
+
+    [Fact]
+    public async Task RunBatchPart_PageWithoutContentBlocks_DoesNotLookForHostBlocks()
+    {
+        AllowAllRobotsInBase();
+        UrlModel page = SavedPage();
+        _ctx.Http.Respond(PageUrl, () => FakeResponses.Ok($"<html><body><p>{FirstWord}.</p></body></html>"));
+
+        await RunPortionAsync(ECrawlMode.CountWords, page);
+
+        _ctx.Repository.Mock.Verify(
+            r => r.GetOrAddHostContentBlocks(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<long>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task RunBatchPart_PageOfUnsavedHost_CountsContentWithoutHostBlocks()
+    {
+        AllowAllRobotsInBase();
+        UrlModel page = SavedPage();
+        page.HostId = 0;
+        string paragraph = string.Join(' ', Enumerable.Repeat($"{FirstWord} {SecondWord}", 10));
+        _ctx.Http.Respond(PageUrl, () => FakeResponses.Ok($"<html><body><p>{paragraph}.</p></body></html>"));
+
+        await RunPortionAsync(ECrawlMode.CountWords, page);
+
+        Assert.Equal(20, page.ContentWordsCount);
+        _ctx.Repository.Mock.Verify(
+            r => r.GetOrAddHostContentBlocks(It.IsAny<int>(), It.IsAny<IReadOnlyCollection<long>>()), Times.Never);
     }
 
     private PseudoFolder SaveRootFolder(long wordsCount, int pagesCount)

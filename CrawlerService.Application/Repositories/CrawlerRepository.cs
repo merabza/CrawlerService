@@ -7,6 +7,7 @@ using CrawlerServiceRoot.Domain.Batches;
 using CrawlerServiceRoot.Domain.BatchParts;
 using CrawlerServiceRoot.Domain.ContentsAnalysis;
 using CrawlerServiceRoot.Domain.ExtensionModels;
+using CrawlerServiceRoot.Domain.HostContentBlocks;
 using CrawlerServiceRoot.Domain.HostModels;
 using CrawlerServiceRoot.Domain.HostsByBatches;
 using CrawlerServiceRoot.Domain.PseudoFolders;
@@ -201,6 +202,49 @@ public sealed class CrawlerRepository : ICrawlerRepository
             SchemeNavigation = scheme,
             ParentPseudoFolderNavigation = parentPseudoFolder
         }).Entity;
+    }
+
+    public List<HostContentBlock> GetOrAddHostContentBlocks(int hostId, IReadOnlyCollection<long> blockHashes)
+    {
+        List<HostContentBlock> result = [];
+        List<long> notTrackedHashes = [];
+
+        //ჯერ შეუნახავი (ამავე ულუფაში დამატებული) ბლოკი ბაზაში არ ჩანს, ამიტომ ჯერ change tracker-ში მოიძებნება
+        foreach (long blockHash in blockHashes)
+        {
+            //შედგენილი გასაღებით ძებნა: generic FindEntry<TKey> მხოლოდ ერთნაწილიან გასაღებს იღებს
+            HostContentBlock? tracked =
+                _context.HostContentBlocks.Local.FindEntryUntyped([hostId, blockHash])?.Entity;
+            if (tracked is null)
+            {
+                notTrackedHashes.Add(blockHash);
+            }
+            else
+            {
+                result.Add(tracked);
+            }
+        }
+
+        if (notTrackedHashes.Count == 0)
+        {
+            return result;
+        }
+
+        List<HostContentBlock> fromBase =
+        [
+            .. _context.HostContentBlocks.Where(b => b.HostId == hostId && notTrackedHashes.Contains(b.BlockHash))
+        ];
+        result.AddRange(fromBase);
+
+        HashSet<long> foundHashes = [.. fromBase.Select(b => b.BlockHash)];
+        foreach (long blockHash in notTrackedHashes.Where(h => !foundHashes.Contains(h)))
+        {
+            _changesCount++;
+            result.Add(_context.HostContentBlocks.Add(new HostContentBlock { HostId = hostId, BlockHash = blockHash })
+                .Entity);
+        }
+
+        return result;
     }
 
     public void AddUrlGraph(UrlGraphNode urlGraphNode)
@@ -712,6 +756,8 @@ public sealed class CrawlerRepository : ICrawlerRepository
                 .SetProperty(p => p.ContentUniqueWordsCount, (int?)null)
                 .SetProperty(p => p.ContentSentencesCount, (int?)null));
         _context.PseudoFolders.Where(w => hostIds.Contains(w.HostId)).ExecuteDelete();
+        //ბლოკების გვერდები ბმულის პირველი ანალიზისას ითვლება, ამიტომ მეტრიკებთან ერთად ესენიც თავიდან დაითვლება
+        _context.HostContentBlocks.Where(w => hostIds.Contains(w.HostId)).ExecuteDelete();
     }
 
     #endregion

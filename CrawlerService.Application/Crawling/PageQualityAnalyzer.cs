@@ -45,11 +45,9 @@ internal sealed partial class PageQualityAnalyzer
     private readonly string _alphabet;
     private readonly StringBuilder _blockLinkText = new();
     private readonly StringBuilder _blockText = new();
-    private readonly HashSet<string> _contentUniqueWords = [with(StringComparer.Ordinal)];
+    private readonly List<ContentBlock> _contentBlocks = [];
     private readonly Regex _sentenceFinisherRegex;
     private int _boilerplateDepth;
-    private int _contentSentencesCount;
-    private int _contentWordsCount;
     private int _linkDepth;
     private int _linkWordsCount;
     private int _totalWordsCount;
@@ -61,12 +59,11 @@ internal sealed partial class PageQualityAnalyzer
             TimeSpan.FromSeconds(1));
     }
 
-    public static PageQualityMetrics Analyze(HtmlNode htmlNode, ParseOnePageParameters par)
+    public static PageQualityAnalysis Analyze(HtmlNode htmlNode, ParseOnePageParameters par)
     {
         var analyzer = new PageQualityAnalyzer(par);
         analyzer.Walk(htmlNode);
-        return new PageQualityMetrics(analyzer._totalWordsCount, analyzer._linkWordsCount,
-            analyzer._contentWordsCount, analyzer._contentUniqueWords.Count, analyzer._contentSentencesCount);
+        return new PageQualityAnalysis(analyzer._totalWordsCount, analyzer._linkWordsCount, analyzer._contentBlocks);
     }
 
     //ხე იტერაციულად გაივლება, რომ ძალიან ღრმა html-მა სტეკი არ გადაავსოს
@@ -209,12 +206,24 @@ internal sealed partial class PageQualityAnalyzer
             return;
         }
 
-        _contentWordsCount += alphabetWords.Count;
-        _contentSentencesCount += sentencesCount;
-        foreach (string word in alphabetWords)
+        //ბლოკის ჰეში მისი ყველა სიტყვიდან ითვლება, ასოების ზომისა და სიტყვებს შორის სიმბოლოების გარეშე
+        _contentBlocks.Add(new ContentBlock(GetBlockHash(words), [.. alphabetWords.Select(w => w.ToUpperInvariant())],
+            sentencesCount));
+    }
+
+    //FNV-1a 64 ბიტიანი ჰეში: string.GetHashCode პროცესიდან პროცესამდე იცვლება, ბაზაში კი მუდმივი ჰეში ინახება
+    internal static long GetBlockHash(IEnumerable<string> words)
+    {
+        const ulong offsetBasis = 14695981039346656037;
+        const ulong prime = 1099511628211;
+
+        ulong hash = offsetBasis;
+        foreach (char c in string.Join(' ', words).ToUpperInvariant())
         {
-            _contentUniqueWords.Add(word.ToUpperInvariant());
+            hash = (hash ^ c) * prime;
         }
+
+        return unchecked((long)hash);
     }
 
     private bool ContainsAlphabetSymbols(string word)
