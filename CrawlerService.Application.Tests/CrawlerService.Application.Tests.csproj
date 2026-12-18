@@ -9,7 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\CrawlerServiceDbPart\CrawlerServiceDbPart.Db\CrawlerServiceDbPart.Db.csproj" />
+    <PackageReference Include="CrawlerServiceDbPart.Db" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Moq" />

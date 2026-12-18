@@ -4,9 +4,9 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
-    <PackageVersion Include="CrawlerServiceDbPart.Db" Version="0.0.9847.41292" />
-    <PackageVersion Include="CrawlerServiceRoot.Application.Abstractions" Version="0.0.9847.41277" />
-    <PackageVersion Include="CrawlerServiceRoot.Domain" Version="0.0.9847.41277" />
+    <PackageVersion Include="CrawlerServiceDbPart.Db" Version="0.0.9848.22803" />
+    <PackageVersion Include="CrawlerServiceRoot.Application.Abstractions" Version="0.0.9848.22792" />
+    <PackageVersion Include="CrawlerServiceRoot.Domain" Version="0.0.9848.22792" />
     <PackageVersion Include="CrawlerServiceShared.Contracts" Version="1.0.9840.38443" />
     <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.0" />
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
